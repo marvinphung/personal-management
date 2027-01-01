@@ -44,6 +44,7 @@ Thanh điều hướng chỉ hiện icon; tooltip và nhãn hỗ trợ tiếp c�
 - Nền tảng sản phẩm hiện tại: Android A54 và web chỉ có lịch. Không đưa thu chi lên web. Mã desktop hoặc lịch sử iOS không tạo yêu cầu triển khai đa nền tảng mới.
 - Cloud tiếp tục là Supabase; local tiếp tục phục vụ offline và hàng đợi đồng bộ. Không cần thêm FastAPI, NATS/JetStream hoặc điện thoại collector riêng.
 - Không có chức năng trả góp hoặc công tắc loại trừ Công nợ/Đầu tư khỏi tổng thu/chi.
+- Ghi chú được ghim có màu đỏ và hiện ngay trên lịch tháng của app và web; ghi chú thường chỉ hiện khi chọn ngày.
 - Trên lịch tháng của app và web, kéo một sự kiện hoặc ghi chú sang ngày khác để chuyển ngày, giữ nguyên giờ. Sự kiện lặp thì hỏi chuyển một lần hay tất cả.
 - Lịch PMV là dữ liệu gốc, tạo/sửa/xóa được; không ghi vào Google và không đồng bộ hai chiều. Không có thông báo nhắc giờ. Không hiển thị ngày âm.
 - Không hiển thị số dư tài khoản lấy từ nội dung thông báo ngân hàng. Việc tính số dư theo sổ giao dịch trong quản lý tài khoản được phân biệt với số dư ngân hàng này.

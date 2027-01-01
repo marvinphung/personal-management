@@ -298,6 +298,45 @@ void main() {
     },
   );
 
+  testWidgets('a pinned note is red in the month and can be dragged there', (
+    tester,
+  ) async {
+    final h = CalendarHarness(tester);
+    await h.open(
+      DateTime(2027, 1, 20),
+      events: [timed('Họp', '2027-01-05', 9, 10)],
+      notes: [
+        for (final (title, pinned) in [('Nộp thuế', true), ('Mua bánh', false)])
+          {
+            'title': title,
+            'content': '',
+            'is_pinned': pinned,
+            'reminder_at': DateTime(2027, 1, 5).toUtc().toIso8601String(),
+          },
+      ],
+    );
+    final chip = find.textContaining('Nộp thuế');
+    expect(chip, findsOneWidget);
+    expect(find.textContaining('Mua bánh'), findsNothing);
+    final box = tester.widget<Container>(
+      find.ancestor(of: chip, matching: find.byType(Container)).first,
+    );
+    expect((box.decoration! as BoxDecoration).color, const Color(0xFFC62828));
+    // The pinned note comes before the event.
+    expect(
+      tester.getCenter(chip).dy,
+      lessThan(tester.getCenter(find.textContaining('Họp')).dy),
+    );
+    await tester.tap(find.text('5'));
+    await tester.pumpAndSettle();
+    await h.shot('app-pinned');
+    await dragTo(tester, chip.first, '13');
+    final note = (await h.all(
+      Entity.notes,
+    )).firstWhere((n) => n.flag('is_pinned'));
+    expect(note.date('reminder_at').toLocal(), DateTime(2027, 1, 13));
+  });
+
   testWidgets('dragging a repeated event asks which ones to move', (
     tester,
   ) async {

@@ -97,7 +97,7 @@ Dart và TypeScript mỗi bên có một hàm thuần: nhận sự kiện và kh
 
 - Sự kiện hiển thị dạng `Tên (09:00 - 10:00)` **[Người dùng]**. Sự kiện cả ngày chỉ hiện `Tên` **[Đề xuất]**.
 - Ô ngày trên điện thoại hẹp: nhãn được xuống tối đa hai dòng rồi cắt bằng dấu ba chấm; phần không đủ chỗ gộp thành `+N` **[Đề xuất]**.
-- Ghi chú không hiển thị trên lưới tháng, kể cả biểu tượng, và không tính vào độ đậm của ngày **[Người dùng]**. Widget cũng không hiện Ghi chú **[Đề xuất]**.
+- Ghi chú không ghim không hiển thị trên lưới tháng. Ghi chú nào cũng không tính vào độ đậm của ngày **[Người dùng]**. Widget cũng không hiện Ghi chú **[Đề xuất]**.
 
 **Chi tiết ngày:** bấm một ngày thì hiện hai cột **Sự kiện** và **Ghi chú** **[Người dùng]**.
 
@@ -108,6 +108,7 @@ Dart và TypeScript mỗi bên có một hàm thuần: nhận sự kiện và kh
 **Tạo mới [Đề xuất]**
 
 - Mỗi cột có nút `+` riêng, mở form đúng loại cho ngày đang chọn. Nhấn giữ ngày (app) hoặc bấm đúp ngày (web) mở nhanh form Sự kiện.
+- Ghi chú ghim có màu đỏ và hiện trong ô ngày của lịch tháng, trên các sự kiện, kèm biểu tượng ghim **[Người dùng]**. Ghi chú không ghim chỉ hiện ở cột Ghi chú.
 - Kéo sự kiện (từ lưới hoặc cột bên dưới/bên cạnh) hay ghi chú (từ cột Ghi chú) thả lên ngày khác để chuyển ngày **[Người dùng]**. App: nhấn giữ rồi kéo. Web: kéo bằng chuột, Esc để hủy.
   - Giờ và thời lượng giữ nguyên. Giữ trên mũi tên tháng để lật tháng khi đang kéo. Thả xong thì chọn ngày đích.
   - Sự kiện lặp hỏi Chỉ lần này/Tất cả các lần. Chuyển tất cả dời cả ngày trong tuần, ngày kết thúc lặp và các ngày đã bỏ qua. Không cho chuyển tất cả khi chuỗi không thể dời đều (lặp tháng/năm sang tháng khác, lặp nhiều tuần một lần mà các thứ bị tách tuần).
@@ -192,7 +193,7 @@ Cập nhật SRS cùng đợt: FR-16, FR-17, FR-18, BR-24 đến BR-26, ranh gi�
 - Lặp lại: cùng bộ ca cho Dart và TypeScript, gồm ngày 31, 29/2, nhiều thứ trong tuần, N > 1, qua nửa đêm, nhiều ngày, ngày loại trừ và ngày kết thúc.
 - App: tạo/sửa/xóa offline rồi đồng bộ, sửa một lần và tất cả, bản chụp widget, đăng xuất xóa bản chụp.
 - Nhập: chạy hai lần không trùng, không khôi phục mục đã xóa, báo đúng mục không chuyển được.
-- Ghi chú: hiện đúng ngày, không hiện trên lưới, sửa từ web không mất liên kết.
+- Ghi chú: hiện đúng ngày, chỉ ghi chú ghim hiện trên lưới, sửa từ web không mất liên kết.
 - Web: đăng nhập, thêm/sửa/xóa, lỗi mạng giữ form, build không chứa khóa bí mật.
 - Trên A54: widget, mở đúng ngày, và sửa qua lại giữa app và web.
 

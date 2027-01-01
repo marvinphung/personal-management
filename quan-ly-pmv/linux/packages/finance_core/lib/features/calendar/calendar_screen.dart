@@ -44,6 +44,9 @@ Color _readableForeground(Color background, Color preferred) {
   return whiteRatio >= blackRatio ? Colors.white : Colors.black;
 }
 
+/// Pinned notes are red everywhere on the calendar.
+final _pinnedColor = Color(eventColorValue('red'));
+
 /// Vietnamese day-of-week header labels (Monday first).
 const _viWeekHeaders = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
@@ -206,6 +209,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               month: month,
               today: _dayOnly(DateTime.now()),
               eventsByDay: events,
+              pinnedNotes: [
+                for (final n in notes.value ?? const <Record>[])
+                  if (n.flag('is_pinned')) n,
+              ],
               selectedDay: _selectedDay,
               onDrop: _drop,
               onDayTap: (day) => setState(() => _selectedDay = day),
@@ -348,6 +355,7 @@ class _MonthGrid extends StatelessWidget {
   final DateTime month;
   final DateTime today;
   final Map<DateTime, List<CalendarOccurrence>> eventsByDay;
+  final List<Record> pinnedNotes;
   final DateTime selectedDay;
   final ValueChanged<DateTime> onDayTap, onDayLongPress;
   final void Function(_Dragged item, DateTime day) onDrop;
@@ -356,6 +364,7 @@ class _MonthGrid extends StatelessWidget {
     required this.month,
     required this.today,
     required this.eventsByDay,
+    required this.pinnedNotes,
     required this.selectedDay,
     required this.onDayTap,
     required this.onDayLongPress,
@@ -393,6 +402,7 @@ class _MonthGrid extends StatelessWidget {
             builder: (context, held, _) => _DayCell(
               day: day,
               events: events,
+              pinnedNotes: notesOn(pinnedNotes, day),
               isToday: isToday,
               isSelected: isSelected,
               isTarget: held.isNotEmpty,
@@ -413,6 +423,7 @@ class _MonthGrid extends StatelessWidget {
 class _DayCell extends StatelessWidget {
   final DateTime day;
   final List<CalendarOccurrence> events;
+  final List<Record> pinnedNotes;
   final bool isToday;
   final bool isSelected;
   final bool isTarget;
@@ -421,6 +432,7 @@ class _DayCell extends StatelessWidget {
   const _DayCell({
     required this.day,
     required this.events,
+    required this.pinnedNotes,
     required this.isToday,
     required this.isSelected,
     required this.isTarget,
@@ -443,18 +455,22 @@ class _DayCell extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        // A timed label needs two short lines; an all-day title needs one.
+        // A timed label or a note needs two short lines; an all-day title needs one.
         final line = MediaQuery.textScalerOf(context).scale(9) * 1.2;
         var room = constraints.maxHeight - 34;
-        final visibleEvents = <CalendarOccurrence>[];
-        for (final e in events) {
-          final reserve = visibleEvents.length + 1 < count ? line + 2 : 0;
-          final height = line * (e.allDay ? 1 : 2) + 3;
+        final items = [
+          for (final n in pinnedNotes) _Dragged(day, note: n),
+          for (final e in events) _Dragged(day, event: e),
+        ];
+        final visible = <_Dragged>[];
+        for (final item in items) {
+          final reserve = visible.length + 1 < items.length ? line + 2 : 0;
+          final height = line * (item.event?.allDay ?? false ? 1 : 2) + 3;
           if (room - height < reserve) break;
           room -= height;
-          visibleEvents.add(e);
+          visible.add(item);
         }
-        final overflow = count - visibleEvents.length;
+        final overflow = items.length - visible.length;
         return GestureDetector(
           onTap: onTap,
           onLongPress: onLongPress,
@@ -501,12 +517,12 @@ class _DayCell extends StatelessWidget {
                     ),
                   ),
                 ),
-                // Event chips
-                for (final e in visibleEvents)
+                // Pinned notes, then events
+                for (final item in visible)
                   _Movable(
-                    key: ValueKey((e.event.id, e.start)),
-                    item: _Dragged(day, event: e),
-                    child: _EventChip(event: e),
+                    key: item.key,
+                    item: item,
+                    child: _EntryChip(item: item),
                   ),
                 if (overflow > 0)
                   Text(
@@ -529,13 +545,16 @@ class _DayCell extends StatelessWidget {
   }
 }
 
-class _EventChip extends StatelessWidget {
-  final CalendarOccurrence event;
-  const _EventChip({required this.event});
+class _EntryChip extends StatelessWidget {
+  final _Dragged item;
+  const _EntryChip({required this.item});
 
   @override
   Widget build(BuildContext context) {
-    final chipColor = Color(event.color);
+    final event = item.event;
+    final chipColor = item.color(context);
+    final foreground = _readableForeground(chipColor, Colors.white);
+    const fontSize = 9.0;
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.symmetric(vertical: 0.5),
@@ -544,14 +563,28 @@ class _EventChip extends StatelessWidget {
         color: chipColor,
         borderRadius: BorderRadius.circular(3),
       ),
-      child: Text(
-        event.label,
-        maxLines: event.allDay ? 1 : 2,
+      child: Text.rich(
+        TextSpan(
+          children: [
+            if (event == null)
+              WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: Icon(
+                  Icons.push_pin,
+                  size: fontSize,
+                  color: foreground,
+                  semanticLabel: 'Ghi chú ghim',
+                ),
+              ),
+            TextSpan(text: event?.label ?? item.note!.text('title')),
+          ],
+        ),
+        maxLines: event?.allDay ?? false ? 1 : 2,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
-          fontSize: 9,
+          fontSize: fontSize,
           height: 1.2,
-          color: _readableForeground(chipColor, Colors.white),
+          color: foreground,
           fontWeight: FontWeight.w500,
         ),
       ),
@@ -639,9 +672,12 @@ class _DayDetailPanel extends StatelessWidget {
                               ? Icons.push_pin
                               : Icons.notes_rounded,
                           size: 16,
-                          color: colors.primaryAccent,
+                          color: n.flag('is_pinned')
+                              ? colors.expense
+                              : colors.primaryAccent,
                         ),
                         text: n.text('title'),
+                        color: n.flag('is_pinned') ? colors.expense : null,
                         onTap: () => showCalendarEntryForm(
                           context,
                           day: selectedDay,
@@ -720,17 +756,19 @@ class _DayItem extends StatelessWidget {
   final _Dragged item;
   final Widget leading;
   final String text;
+  final Color? color;
   final VoidCallback onTap;
   const _DayItem({
     required this.item,
     required this.leading,
     required this.text,
+    this.color,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) => _Movable(
-    key: ValueKey((item.event?.event.id ?? item.note!.id, item.event?.start)),
+    key: item.key,
     item: item,
     child: InkWell(
       onTap: onTap,
@@ -747,7 +785,7 @@ class _DayItem extends StatelessWidget {
                   text,
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13),
+                  style: TextStyle(fontSize: 13, color: color),
                 ),
               ),
             ],
@@ -768,6 +806,13 @@ class _Dragged {
   final CalendarOccurrence? event;
   final Record? note;
   const _Dragged(this.day, {this.event, this.note});
+
+  Key get key => ValueKey((event?.event.id ?? note!.id, event?.start));
+  Color color(BuildContext context) => event != null
+      ? Color(event!.color)
+      : note!.flag('is_pinned')
+      ? _pinnedColor
+      : Theme.of(context).colorScheme.primary;
 }
 
 class _Movable extends StatelessWidget {
@@ -778,9 +823,7 @@ class _Movable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final event = item.event;
-    final color = event == null
-        ? Theme.of(context).colorScheme.primary
-        : Color(event.color);
+    final color = item.color(context);
     return LongPressDraggable<_Dragged>(
       data: item,
       // Shorter than a cell's own long press, which creates an event.

@@ -45,6 +45,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 .chip { font-size: 12px; line-height: 18px; padding: 0 6px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none }
 /* With one or two events there is room for the time on a second line. */
 .roomy .chip { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 16px; padding-block: 1px }
+.pin { width: 12px; height: 12px; margin-right: 3px; vertical-align: -1px }
 .day small { font-size: 12px; padding-left: 6px }
 .c-teal { background: #00796b; color: #fff } .c-blue { background: #1565c0; color: #fff } .c-green { background: #2e7d32; color: #fff }
 .c-yellow { background: #f9c74f; color: #000 } .c-orange { background: #f4a261; color: #000 } .c-red { background: #c62828; color: #fff }
@@ -60,6 +61,7 @@ aside h2 { font-size: 17px } aside h2::first-letter { text-transform: uppercase 
 .head button { padding: 0; width: 32px; height: 32px; font-size: 20px; color: var(--accent) }
 .columns ul { list-style: none }
 .columns li button { width: 100%; text-align: left; border-color: transparent; background: none; padding: 8px 6px; display: flex; gap: 8px; align-items: center; overflow-wrap: anywhere }
+.columns li .pinned { color: var(--danger); font-weight: 600 }
 .columns li button:hover { background: var(--raised) }
 .columns p { color: var(--muted); font-size: 13px }
 .bar { width: 4px; align-self: stretch; border-radius: 2px; flex: none }

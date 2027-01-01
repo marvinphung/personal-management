@@ -12,6 +12,9 @@ const monthOf = (d: Date, offset = 0) => new Date(Date.UTC(d.getUTCFullYear(), d
 const today = () => dayOf(toWall(new Date()))
 const longDay = new Intl.DateTimeFormat('vi', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: 'UTC' })
 const color = (o: EventOccurrence) => `c-${o.event.color in COLORS ? o.event.color : 'teal'}`
+const tint = (d: Dragged) => d.event ? color(d.event) : d.note.is_pinned ? 'c-red' : 'c-teal'
+/** White on the red chip, where the emoji would vanish. */
+const Pin = () => <svg className="pin" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16 9V4h1a1 1 0 0 0 0-2H7a1 1 0 0 0 0 2h1v5a3 3 0 0 1-3 3v2h6v7l1 1 1-1v-7h6v-2a3 3 0 0 1-3-3z" /></svg>
 const distance = (from: string, to: string) => (parseDay(to).getTime() - parseDay(from).getTime()) / 86_400_000
 type Open = { day: string; asNote: boolean; event?: EventOccurrence; note?: Note }
 
@@ -116,6 +119,7 @@ export function Calendar() {
   }, [asking, go, move, open, selected, userId])
 
   const days = useMemo(() => groupByDay(events, month, monthOf(month, 1)), [events, month])
+  const pinned = useMemo(() => notes.filter((n) => n.is_pinned), [notes])
   const first = addDays(month, 1 - weekday(month))
   const weeks = Math.ceil((monthOf(month, 1).getTime() - first.getTime()) / 86_400_000 / 7)
   const dayEvents = days.get(selected) ?? [], dayNotes = notesOn(notes, selected)
@@ -140,28 +144,31 @@ export function Calendar() {
             {Array.from({ length: weeks * 7 }, (_, i) => {
               const date = addDays(first, i), key = formatDay(date)
               if (date.getUTCMonth() !== month.getUTCMonth()) return <span key={key} className="blank" />
-              const list = days.get(key) ?? [], shown = list.slice(0, list.length > MAX_IN_CELL ? MAX_IN_CELL - 1 : MAX_IN_CELL)
+              const list = days.get(key) ?? []
+              const items: Dragged[] = [
+                ...notesOn(pinned, key).map((note) => ({ day: key, note })), ...list.map((event) => ({ day: key, event }))]
+              const shown = items.slice(0, items.length > MAX_IN_CELL ? MAX_IN_CELL - 1 : MAX_IN_CELL)
               const load = list.length === 0 ? 0 : list.length <= 2 ? 1 : list.length <= 5 ? 2 : 3
               return (
                 <button
-                  key={key} className={`day load${load}${list.length <= 2 ? ' roomy' : ''}${drag?.over === key ? ' over' : ''}`} data-day={key} aria-pressed={key === selected}
+                  key={key} className={`day load${load}${items.length <= 2 ? ' roomy' : ''}${drag?.over === key ? ' over' : ''}`} data-day={key} aria-pressed={key === selected}
                   aria-current={key === now ? 'date' : undefined}
-                  aria-label={`${longDay.format(date)}, ${list.length} sự kiện`}
+                  aria-label={`${longDay.format(date)}, ${list.length} sự kiện${items.length > list.length ? `, ${items.length - list.length} ghi chú ghim` : ''}`}
                   onPointerDown={(e) => {
                     // Firefox reports presses inside a button on the button itself, so find the chip by position.
                     const i = [...e.currentTarget.querySelectorAll('.chip')].findIndex((c) => {
                       const r = c.getBoundingClientRect()
                       return e.clientY >= r.top && e.clientY < r.bottom && e.clientX >= r.left && e.clientX < r.right
                     })
-                    if (canDrag && shown[i]) start(e, { day: key, event: shown[i] })
+                    if (canDrag) start(e, shown[i])
                   }}
                   onClick={() => setSelected(key)} onDoubleClick={() => userId && setOpen({ day: key, asNote: false })}
                 >
                   <b>{date.getUTCDate()}</b>
-                  {shown.map((o) => (
-                    <span key={o.event.id + o.start.getTime()} className={`chip ${color(o)}`}>{label(o)}</span>
-                  ))}
-                  {list.length > shown.length && <small>+{list.length - shown.length}</small>}
+                  {shown.map((d) => d.event
+                    ? <span key={d.event.event.id + d.event.start.getTime()} className={`chip ${tint(d)}`}>{label(d.event)}</span>
+                    : <span key={d.note.id} className={`chip ${tint(d)}`}><Pin />{d.note.title}</span>)}
+                  {items.length > shown.length && <small>+{items.length - shown.length}</small>}
                 </button>
               )
             })}
@@ -194,6 +201,7 @@ export function Calendar() {
                 {dayNotes.map((n) => (
                   <li key={n.id}>
                     <button
+                      className={n.is_pinned ? 'pinned' : undefined}
                       onPointerDown={(e) => { if (canDrag) start(e, { day: selected, note: n }) }}
                       onClick={() => setOpen({ day: selected, asNote: true, note: n })}
                     >
@@ -207,7 +215,7 @@ export function Calendar() {
           </div>
         </aside>
       </main>
-      {drag && <div className={`ghost ${drag.item.event ? color(drag.item.event) : 'c-teal'}`} style={{ left: drag.x, top: drag.y }}>
+      {drag && <div className={`ghost ${tint(drag.item)}`} style={{ left: drag.x, top: drag.y }}>
         {drag.item.event ? label(drag.item.event) : drag.item.note!.title}</div>}
       {asking && <MoveDialog
         title={asking.event.event.title} day={longDay.format(parseDay(asking.to))}
