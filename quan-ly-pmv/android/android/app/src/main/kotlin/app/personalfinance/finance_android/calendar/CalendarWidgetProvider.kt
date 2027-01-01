@@ -1,17 +1,14 @@
 package app.personalfinance.finance_android.calendar
 
-import android.Manifest
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.graphics.Color
 import android.widget.RemoteViews
-import androidx.core.content.ContextCompat
 import app.personalfinance.finance_android.MainActivity
 import app.personalfinance.finance_android.R
 import java.text.SimpleDateFormat
@@ -53,18 +50,16 @@ class CalendarWidgetProvider: AppWidgetProvider() {
                 month.set(Calendar.DAY_OF_MONTH,1); month.set(Calendar.HOUR_OF_DAY,0);month.set(Calendar.MINUTE,0);month.set(Calendar.SECOND,0);month.set(Calendar.MILLISECOND,0)
                 val first=month.clone() as Calendar
                 first.add(Calendar.DAY_OF_MONTH,-((first.get(Calendar.DAY_OF_WEEK)+5)%7))
-                val end=first.clone() as Calendar;end.add(Calendar.DAY_OF_MONTH,42)
-                var events=emptyList<Map<String,Any?>>()
-                val granted=ContextCompat.checkSelfPermission(context,Manifest.permission.READ_CALENDAR)==PackageManager.PERMISSION_GRANTED
-                var failed=false
-                if(granted) try { events=CalendarData.instances(context,CalendarData.selected(context),first.timeInMillis-86400000,end.timeInMillis+86400000) } catch(_:Exception) { failed=true }
+                // Flutter publishes PMV occurrences; the widget never reads Google.
+                val snapshot=try { CalendarSnapshot.load(context) } catch(_:Exception) { null }
+                val events=snapshot ?: emptyList()
                 v.setTextViewText(R.id.calendar_widget_month,SimpleDateFormat("'TH'M yyyy",Locale.US).format(month.time))
                 for(index in 0 until 42) {
                     val day=first.clone() as Calendar;day.add(Calendar.DAY_OF_MONTH,index)
                     val res=context.resources.getIdentifier("cal_day_$index","id",context.packageName)
                     val inMonth=day.get(Calendar.MONTH)==month.get(Calendar.MONTH)
                     val key=format.format(day.time)
-                    val count=events.count { CalendarData.occursOn(it,day) }
+                    val count=events.count { it.occursOn(key) }
                     val today=key==format.format(now.time)
                     v.setTextViewText(res,if(inMonth) day.get(Calendar.DAY_OF_MONTH).toString() else "")
                     v.setTextColor(res,if(day.get(Calendar.DAY_OF_WEEK)==Calendar.SUNDAY) Color.rgb(240,105,105) else Color.WHITE)
@@ -76,12 +71,9 @@ class CalendarWidgetProvider: AppWidgetProvider() {
                 }
                 val date=format.format(selected.time)
                 v.setTextViewText(R.id.calendar_widget_day_title,SimpleDateFormat("d 'TH'M",Locale.US).format(selected.time))
-                val dayEvents=events.filter { CalendarData.occursOn(it,selected) }
-                val time=SimpleDateFormat("HH:mm",Locale.US)
-                val text=when { !granted -> "Chạm để cấp quyền đọc lịch"; failed -> "Không thể cập nhật. Chạm để thử lại."; dayEvents.isEmpty()->"Không có sự kiện\nMột ngày tốt lành!";else->dayEvents.take(4).joinToString("\n") {
-                    val label=if(it["allDay"]==true) "Cả ngày" else time.format(Date(it["dtStart"] as Long))
-                    "$label  ${it["title"]}"
-                }+(if(dayEvents.size>4) "\n+${dayEvents.size-4}" else "") }
+                val dayEvents=events.filter { it.occursOn(date) }.sortedWith(compareBy({ !it.allDay },{ it.start },{ it.title }))
+                val text=when { snapshot==null -> "Chạm để mở Lịch"; dayEvents.isEmpty() -> "Không có sự kiện\nMột ngày tốt lành!"
+                    else -> dayEvents.take(4).joinToString("\n") { it.label }+(if(dayEvents.size>4) "\n+${dayEvents.size-4}" else "") }
                 v.setTextViewText(R.id.calendar_widget_events,text)
                 val open=Intent(context,MainActivity::class.java).setAction(ACTION_OPEN_CALENDAR)
                     .setData(Uri.parse("pmv://calendar?date=$date")).putExtra("date",date)

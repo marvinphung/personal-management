@@ -15,6 +15,7 @@
 | `transaction_tags` | Giao dịch và tag | Liên kết đúng ID, không nhân đôi cùng cặp; retry khôi phục được liên kết thay vì tạo trùng |
 | `debts` | Người, chiều `lent`/`borrowed`, gốc, tiền tệ, `started_at`, hạn trả, ghi chú, trạng thái, giao dịch gốc, mốc hoàn tất thủ công | Gốc/ngày/loại tiền nhất quán với dòng tiền gốc; trạng thái không tự hoàn tất |
 | `debt_payments` | Khoản nợ, số tiền, `paid_at`, ghi chú, giao dịch liên kết | Chiều thu/chi theo khoản nợ; ngày/số tiền nhất quán với giao dịch thanh toán |
+| `calendar_events` | Tiêu đề, ghi chú, màu, cả ngày, bắt đầu/kết thúc theo giờ đồng hồ, kiểu lặp/số kỳ/các thứ/ngày kết thúc lặp, các ngày bị bỏ | Ghi qua RPC đồng bộ như thực thể khác; app và web dùng chung cách tính lặp |
 | `notes` | Tiêu đề, nội dung, ghim, mốc nhắc nhở và liên kết được hỗ trợ | Không giả định rằng lưu `reminder_at` đã tạo một hệ thống thông báo ngoài app |
 
 ## Dữ liệu cục bộ và tích hợp
@@ -24,8 +25,7 @@
 | SQLite app | Bản ghi và outbox được lưu nguyên tử; thay đổi chưa sync còn sau restart |
 | Pending ngân hàng native | Giữ draft gắn owner, ID/fingerprint và thông tin chuẩn hóa, phục vụ classify/ignore/retry |
 | Undo slot | Owner, draft ID, deadline; tồn tại qua restart, không gia hạn khi mở lại |
-| Lịch Google | Dữ liệu đọc từ hệ thống, không phải ledger; giữ instance, thời gian/cả ngày/màu/lịch con cần hiển thị |
-| Cấu hình lịch dùng chung | Danh sách ID lịch đã chọn dùng chung app/widget; phân biệt chưa cấu hình với chọn rỗng |
+| Bản chụp widget lịch | Các lần xuất hiện từ tháng trước đến 12 tháng sau, chỉ trên thiết bị; xóa khi đăng xuất |
 | Cấu hình thiết bị | Theme/ngôn ngữ, nguồn ngân hàng bật và ánh xạ tài khoản theo cơ chế hiện tại |
 
 ## Metadata và thời gian

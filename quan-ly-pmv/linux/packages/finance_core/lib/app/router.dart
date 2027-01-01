@@ -10,7 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/database/record.dart';
 import '../features/calendar/calendar_screen.dart';
-import '../features/calendar/calendar_settings.dart';
+import '../features/calendar/calendar_import_screen.dart';
 import '../features/catalog/catalog_screen.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/debts/debt_screen.dart';
@@ -91,8 +91,8 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           ),
           GoRoute(
-            path: '/calendar/settings',
-            builder: (_, _) => const CalendarSettings(),
+            path: '/calendar/import',
+            builder: (_, _) => const CalendarImportScreen(),
           ),
           GoRoute(path: '/notes', builder: (_, _) => const NotesScreen()),
           GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),

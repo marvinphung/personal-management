@@ -60,7 +60,7 @@ Chi tiết tại [quy tắc nghiệp vụ](docs/srs/business-rules.md); các đi
 - Share Bill: tổng số người gồm cả chủ bill; khi tạo mặc định đã trả 1 người là chủ bill. Trường Đã trả chỉnh được khi tạo/sửa; tiến độ bằng số đã trả ban đầu cộng số người trong các lần nhận. Không tạo Thu nhập giả để tính phần của chủ bill. Phân loại biến động tiền ra cũng tạo được Share Bill và vẫn hiện Danh mục/Tag. Khi bật nhận Share Bill, ẩn Danh mục/Tag và tự dùng Nhận share bill. Báo cáo tính chi gốc trừ tổng tiền thực nhận chưa xóa của đúng bill; không chia theo số người; nhận lại Share Bill không cộng tổng thu. Số dư và lịch sử giữ tiền thực tế.
 - Đầu tư và Công nợ mở từ Cài đặt. Khoản Đầu tư thu về gồm cả gốc+lãi.
 - Nguồn thông tin ngân hàng đã xác nhận là read-only; Undo bỏ qua tồn tại 3 giây và bền qua khởi động lại.
-- Lịch Google chỉ đọc, mặc định tháng, tuần từ thứ Hai, không ngày âm; giữ widget Lịch 4×2 và Biến động 2×2.
+- Lịch là dữ liệu riêng của PMV trên Supabase, sửa được từ app và `web/`; Google chỉ để nhập một lần, chỉ đọc. Lưới tháng chỉ hiện sự kiện, Ghi chú chỉ ở chi tiết ngày. Mặc định tháng, tuần từ thứ Hai, không ngày âm; đổi cách tính lặp phải sửa cả Dart, TypeScript và `calendar-fixtures/`; giữ widget Lịch 4×2 và Biến động 2×2.
 - Không đưa lại trả góp hoặc số dư do thông báo ngân hàng cung cấp vào giao diện. Số dư tính từ sổ giao dịch trong quản lý tài khoản là khái niệm khác.
 
 ## 5. Cách triển khai và kiểm chứng

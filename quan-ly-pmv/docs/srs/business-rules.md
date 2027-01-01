@@ -48,9 +48,9 @@
 
 ## Lịch và quyền riêng tư
 
-- **BR-24 — Nguồn lịch:** đọc tài khoản Google cá nhân đã cấu hình qua Calendar Provider; dùng các instance sự kiện để giữ lặp lại/cả ngày/nhiều ngày. Không xin quyền ghi lịch và không sửa Google Calendar.
-- **BR-25 — Hiển thị:** mặc định tháng, thứ Hai đầu tuần, không ngày âm; màu ngày đậm dần theo lượng sự kiện. Chữ phải tương phản cả trên nền ngày dày việc và chip màu sáng. Ngày hiện tại vẫn được đánh dấu.
-- **BR-26 — Lựa chọn dùng chung:** app và widget dùng cùng bộ lịch con đã chọn; chọn rỗng vẫn là rỗng, không tự bật lại tất cả. Chọn ngày trên widget cập nhật phần sự kiện; mở app đến đúng ngày được chọn và không xử lý lặp deep link cũ.
+- **BR-24 — Nguồn lịch:** sự kiện lưu trong PMV và đồng bộ Supabase. Giờ là giờ đồng hồ không gắn múi giờ; giờ kết thúc không bao gồm. Lặp vào ngày 29–31 hoặc 29/2 bỏ qua kỳ không có ngày đó. Xóa/sửa chỉ một lần không ảnh hưởng các lần khác; đổi ngày hoặc kiểu lặp của tất cả thì báo trước vì các lần đã bỏ được tính lại.
+- **BR-25 — Hiển thị:** mặc định tháng, thứ Hai đầu tuần, không ngày âm. Sự kiện hiện `Tên (09:00 - 10:00)`, cả ngày chỉ hiện tên. Ghi chú không hiện trên lưới tháng/widget và không tính vào độ đậm. Chi tiết ngày là hai danh sách sắp theo thời gian, không có khung dòng thời gian: sự kiện cả ngày trước rồi theo giờ bắt đầu; ghi chú ghim trước rồi theo lúc tạo. Màu ngày đậm dần theo lượng sự kiện; chữ phải tương phản cả trên nền đậm và chip màu sáng. Ngày hiện tại được đánh dấu.
+- **BR-26 — Widget và nhập Google:** widget đọc bản chụp do app tạo từ dữ liệu PMV, bị xóa khi đăng xuất/đổi chủ; sửa trên web khi app đóng chỉ hiện trên widget sau khi mở app. Nhập Google chỉ đọc, phải đồng bộ thành công trước, nhập lại không trùng và không khôi phục mục đã xóa; kiểu lặp không hỗ trợ được tách thành sự kiện riêng và báo rõ. Mở app từ widget đến đúng ngày và không xử lý lặp deep link cũ.
 - **BR-27 — Chủ dữ liệu:** mọi bản ghi, pending/outbox và truy cập cloud thuộc đúng người dùng. Không dùng dữ liệu thật để thử chức năng phá hủy hoặc trang trí UI. Không reset DB thật theo một quyết định reset đã dùng trong quá khứ.
 
 ## Quy đổi giao dịch ngân hàng USD

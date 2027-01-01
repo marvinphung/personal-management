@@ -113,15 +113,16 @@ Trong Công nợ chi tiêu, Mua chung chỉ là marker bổ sung; vẫn phải c
 
 Mở Cài đặt → Ghi chú → tạo mới/mở ghi chú → nhập tiêu đề/nội dung → chọn ghim, mốc nhắc nhở, liên kết nếu cần → Lưu. Tìm kiếm và danh sách phản ánh nội dung/trạng thái; ghim được ưu tiên hiển thị.
 
-## FL-11 — Xem lịch và widget (FR-17, FR-18)
+## FL-11 — Lịch, widget và web (FR-17, FR-18, FR-21)
 
-1. Mở Cài đặt → Lịch; cấp quyền đọc khi Android yêu cầu.
-2. Vào cài đặt lịch và chọn các lịch con của tài khoản Google cá nhân đã cấu hình.
-3. Xem tháng, chuyển tháng/Hôm nay; bấm ngày để thấy sự kiện và giờ.
-4. Trên widget 4×2, chọn ngày để đổi phần sự kiện bên phải; bấm phần mở app để vào đúng ngày/tháng.
-5. Lựa chọn lịch trong app và widget phải thống nhất; bỏ chọn hết nghĩa là không chọn lịch nào.
+1. Mở Cài đặt → Lịch, hoặc mở web lịch, nhập mật khẩu trang. Không cần quyền đọc lịch.
+2. Lưới tháng hiện sự kiện kèm giờ. Bấm một ngày để xem hai cột Sự kiện và Ghi chú.
+3. Bấm `+` ở cột tương ứng để tạo; nhấn giữ ngày (app) hoặc bấm đúp (web) để tạo nhanh sự kiện. Khi tạo mới, chuyển Sự kiện/Ghi chú không làm mất chữ đã gõ.
+4. Bấm một mục để sửa hoặc xóa. Sự kiện lặp hỏi Chỉ lần này hay Tất cả các lần. Đóng form đang nhập dở phải hỏi lại.
+5. Widget 4×2 hiện sự kiện PMV; chọn ngày trên widget rồi chạm để mở app đúng ngày.
+6. Lần đầu chuyển từ Google: trong Lịch bấm Nhập từ Google, cấp quyền đọc, chọn lịch, xem trước rồi Nhập. Google không bị thay đổi.
 
-Không có quyền: hiện giải thích và lối xin quyền, không crash. Dữ liệu Google chưa sync vào thiết bị thì không được giả là app đã tải lịch mới nhất.
+Mất mạng: app lưu trên máy và đồng bộ sau; web báo lỗi và giữ nguyên nội dung form.
 
 ## FL-12 — Offline và retry (FR-19, FR-20)
 

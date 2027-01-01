@@ -24,8 +24,8 @@ Tác nhân của các story là người dùng cá nhân của Quản lý PMV.
 | US-18 | Tôi muốn đánh dấu khoản mình trả cho cả nhóm | Chi tiêu giữ danh mục hoạt động, có Mua chung; có thể bật theo dõi bill và nhập tổng số người và số người đã trả (mặc định đã trả 1 là bạn) | FR-15 |
 | US-19 | Tôi muốn ghi người khác chuyển lại phần share bill | Thu nhập → Nhận share bill → tag tên danh mục Chi tiêu; bật thanh gạt, chọn bill đang chờ và số người trong lần nhận (mặc định 1, có −/+), kể cả khi phân loại tiền vào ngân hàng; không tự tạo khoản nợ | FR-15 |
 | US-20 | Tôi muốn lưu lời nhắc/ghi chú và ghim mục quan trọng | Nội dung, trạng thái ghim, mốc nhắc nhở và liên kết được lưu/đọc lại đúng | FR-16 |
-| US-21 | Tôi muốn xem lịch tháng giống cách đọc Samsung Calendar | Thứ Hai đầu tuần, không lịch âm; có sự kiện theo ngày và mật độ màu | FR-17 |
-| US-22 | Tôi muốn xem lịch/biến động từ màn hình chính | Widget đúng kích thước, số chờ đúng, mở đúng tab/ngày và cùng lựa chọn lịch | FR-18 |
+| US-21 | Tôi muốn tự quản lý lịch, không phụ thuộc Google Calendar | Tạo/sửa/xóa/lặp sự kiện trên app và web; thứ Hai đầu tuần, không lịch âm; bấm ngày thấy hai cột Sự kiện và Ghi chú | FR-17, FR-21 |
+| US-22 | Tôi muốn xem lịch/biến động từ màn hình chính | Widget đúng kích thước, số chờ đúng, mở đúng tab/ngày và cùng dữ liệu lịch PMV | FR-18 |
 | US-23 | Tôi muốn app vẫn giữ những gì vừa nhập lúc mất mạng | Dữ liệu local/outbox còn sau restart; có mạng thì retry an toàn và không nhân đôi | FR-20 |
 
 | US-24 | Tôi muốn biết bill nào còn chờ nhóm trả tiền | Cài đặt → Share Bill chia Đang chờ nhận/Đã hoàn tất; xem tổng tiền, tiến độ, lịch sử và hoàn tất thủ công | FR-15, FR-19 |

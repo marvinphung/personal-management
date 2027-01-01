@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../app/providers.dart';
+import '../bank_import/bank_draft_repository.dart';
 import '../../app/theme.dart';
+import '../../core/database/record.dart';
+import 'calendar_entry_form.dart';
 import 'calendar_models.dart';
 import 'calendar_providers.dart';
 
@@ -46,15 +50,6 @@ String _monthTitle(DateTime month) {
   return f.format(month);
 }
 
-String _eventTimeLabel(CalendarEvent event) {
-  if (event.allDay) return 'Cả ngày';
-  final start = event.start.toLocal();
-  final end = event.end.toLocal();
-  return '${_pad(start.hour)}:${_pad(start.minute)} – ${_pad(end.hour)}:${_pad(end.minute)}';
-}
-
-String _pad(int v) => v.toString().padLeft(2, '0');
-
 // ---------------------------------------------------------------------------
 // Calendar screen
 // ---------------------------------------------------------------------------
@@ -67,250 +62,127 @@ class CalendarScreen extends ConsumerStatefulWidget {
   ConsumerState<CalendarScreen> createState() => _CalendarScreenState();
 }
 
-class _CalendarScreenState extends ConsumerState<CalendarScreen>
-    with WidgetsBindingObserver {
-  DateTime? _selectedDay;
+class _CalendarScreenState extends ConsumerState<CalendarScreen> {
+  late DateTime _selectedDay = _dayOnly(widget.initialDate ?? DateTime.now());
+
+  void _showMonth(DateTime day) =>
+      ref.read(selectedMonthCalendarProvider.notifier).state = DateTime(
+        day.year,
+        day.month,
+      );
 
   @override
   void initState() {
     super.initState();
-    if (widget.initialDate != null) {
-      _selectedDay = _dayOnly(widget.initialDate!);
-    }
-    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.initialDate != null) {
-        ref.read(selectedMonthCalendarProvider.notifier).state = DateTime(
-          widget.initialDate!.year,
-          widget.initialDate!.month,
-        );
-      }
-      _init();
+      if (mounted) _showMonth(_selectedDay);
     });
   }
 
   @override
   void didUpdateWidget(CalendarScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialDate != null &&
-        widget.initialDate != oldWidget.initialDate) {
-      _selectedDay = _dayOnly(widget.initialDate!);
+    final date = widget.initialDate;
+    if (date != null && date != oldWidget.initialDate) {
+      _selectedDay = _dayOnly(date);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        ref.read(selectedMonthCalendarProvider.notifier).state = DateTime(
-          widget.initialDate!.year,
-          widget.initialDate!.month,
-        );
-        _refreshMonth();
+        if (mounted) _showMonth(date);
       });
     }
   }
 
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      ref.read(calendarProvider.notifier).requestPermission();
-    }
-  }
-
-  Future<void> _init() async {
-    final calState = ref.read(calendarProvider);
-    if (!calState.hasPermission) {
-      await ref.read(calendarProvider.notifier).requestPermission();
-    }
-    if (mounted) await _refreshMonth();
-  }
-
-  Future<void> _refreshMonth() async {
-    final month = ref.read(selectedMonthCalendarProvider);
-    await ref.read(calendarProvider.notifier).loadEventsForMonth(month);
-  }
-
-  void _prevMonth() {
+  void _move(int months) {
     final m = ref.read(selectedMonthCalendarProvider);
-    ref.read(selectedMonthCalendarProvider.notifier).state = DateTime(
-      m.year,
-      m.month - 1,
+    final month = DateTime(m.year, m.month + months);
+    final today = _dayOnly(DateTime.now());
+    _showMonth(month);
+    setState(
+      () =>
+          _selectedDay = today.year == month.year && today.month == month.month
+          ? today
+          : month,
     );
-    _refreshMonth();
-  }
-
-  void _nextMonth() {
-    final m = ref.read(selectedMonthCalendarProvider);
-    ref.read(selectedMonthCalendarProvider.notifier).state = DateTime(
-      m.year,
-      m.month + 1,
-    );
-    _refreshMonth();
   }
 
   void _goToday() {
-    final now = DateTime.now();
-    ref.read(selectedMonthCalendarProvider.notifier).state = DateTime(
-      now.year,
-      now.month,
-    );
-    setState(() => _selectedDay = _dayOnly(now));
-    _refreshMonth();
+    setState(() => _selectedDay = _dayOnly(DateTime.now()));
+    _showMonth(_selectedDay);
   }
 
   @override
   Widget build(BuildContext context) {
-    final calState = ref.watch(calendarProvider);
+    final days = ref.watch(calendarDaysProvider);
+    final notes = ref.watch(recordsProvider(Entity.notes));
     final month = ref.watch(selectedMonthCalendarProvider);
-    final today = _dayOnly(DateTime.now());
     final colors = context.colors;
-
+    final events = days.value ?? const {};
     return Scaffold(
       appBar: AppBar(
         title: const Text('Lịch'),
         actions: [
-          IconButton(
-            tooltip: 'Cài đặt lịch',
-            icon: const Icon(Icons.tune_rounded),
-            onPressed: () => context.push('/calendar/settings'),
-          ),
+          if (BankDraftRepository.supported)
+            IconButton(
+              tooltip: 'Nhập từ Google',
+              icon: const Icon(Icons.download_outlined),
+              onPressed: () => context.push('/calendar/import'),
+            ),
         ],
       ),
-      body: calState.permissionDenied && !calState.hasPermission
-          ? _buildPermissionDenied(colors)
-          : !calState.hasPermission
-          ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                if (calState.loading)
-                  LinearProgressIndicator(
-                    minHeight: 2,
-                    color: colors.primaryAccent,
-                  ),
-                if (calState.error != null)
-                  Container(
-                    margin: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 4,
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.expense.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.error_outline,
-                          size: 16,
-                          color: colors.expense,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            calState.error!,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: colors.expense,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.refresh, size: 18),
-                          onPressed: () => ref
-                              .read(calendarProvider.notifier)
-                              .requestPermission(),
-                        ),
-                      ],
+      body: Column(
+        children: [
+          if (days.hasError || notes.hasError)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Không thể đọc lịch trên máy.',
+                      style: TextStyle(color: colors.expense),
                     ),
                   ),
-                _MonthHeader(
-                  month: month,
-                  onPrev: _prevMonth,
-                  onNext: _nextMonth,
-                  onToday: _goToday,
-                ),
-                _WeekdayRow(),
-                const SizedBox(height: 4),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      return Column(
-                        children: [
-                          SizedBox(
-                            height: constraints.maxHeight * 0.68,
-                            child: _MonthGrid(
-                              month: month,
-                              today: today,
-                              eventsByDay: calState.eventsByDay,
-                              selectedDay: _selectedDay,
-                              onDayTap: (day) =>
-                                  setState(() => _selectedDay = day),
-                            ),
-                          ),
-                          Divider(
-                            height: 1,
-                            thickness: 1,
-                            color: colors.borderSubtle,
-                          ),
-                          Expanded(
-                            child: _DayDetailPanel(
-                              selectedDay: _selectedDay ?? today,
-                              events:
-                                  calState.eventsByDay[_selectedDay ?? today] ??
-                                  [],
-                            ),
-                          ),
-                        ],
-                      );
+                  TextButton(
+                    onPressed: () {
+                      ref.invalidate(recordsProvider(Entity.calendarEvents));
+                      ref.invalidate(recordsProvider(Entity.notes));
                     },
+                    child: const Text('Thử lại'),
                   ),
-                ),
-              ],
-            ),
-    );
-  }
-
-  Widget _buildPermissionDenied(AppThemeColors colors) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: colors.bgElevated,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.calendar_month_outlined,
-                size: 32,
-                color: colors.primaryAccent,
+                ],
               ),
             ),
-            const SizedBox(height: 16),
-            const Text(
-              'Ứng dụng cần quyền đọc lịch để hiển thị sự kiện từ Google Calendar.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14),
+          _MonthHeader(
+            month: month,
+            onPrev: () => _move(-1),
+            onNext: () => _move(1),
+            onToday: _goToday,
+          ),
+          _WeekdayRow(),
+          const SizedBox(height: 4),
+          Expanded(
+            flex: 62,
+            child: _MonthGrid(
+              month: month,
+              today: _dayOnly(DateTime.now()),
+              eventsByDay: events,
+              selectedDay: _selectedDay,
+              onDayTap: (day) => setState(() => _selectedDay = day),
+              onDayLongPress: (day) {
+                setState(() => _selectedDay = day);
+                showCalendarEntryForm(context, day: day);
+              },
             ),
-            const SizedBox(height: 20),
-            FilledButton.icon(
-              onPressed: () =>
-                  ref.read(calendarProvider.notifier).requestPermission(),
-              icon: const Icon(Icons.lock_open_outlined, size: 18),
-              label: const Text('Cấp quyền đọc lịch'),
+          ),
+          Divider(height: 1, thickness: 1, color: colors.borderSubtle),
+          Expanded(
+            flex: 38,
+            child: _DayDetailPanel(
+              selectedDay: _selectedDay,
+              events: events[wallDay(_selectedDay)] ?? const [],
+              notes: notesOn(notes.value ?? const [], _selectedDay),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -420,9 +292,9 @@ class _WeekdayRow extends StatelessWidget {
 class _MonthGrid extends StatelessWidget {
   final DateTime month;
   final DateTime today;
-  final Map<DateTime, List<CalendarEvent>> eventsByDay;
-  final DateTime? selectedDay;
-  final ValueChanged<DateTime> onDayTap;
+  final Map<DateTime, List<CalendarOccurrence>> eventsByDay;
+  final DateTime selectedDay;
+  final ValueChanged<DateTime> onDayTap, onDayLongPress;
 
   const _MonthGrid({
     required this.month,
@@ -430,6 +302,7 @@ class _MonthGrid extends StatelessWidget {
     required this.eventsByDay,
     required this.selectedDay,
     required this.onDayTap,
+    required this.onDayLongPress,
   });
 
   @override
@@ -437,7 +310,8 @@ class _MonthGrid extends StatelessWidget {
     final firstOfMonth = DateTime(month.year, month.month, 1);
     final startOffset = (firstOfMonth.weekday - 1) % 7;
     final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
-    const totalCells = 42;
+    // Only the weeks in use, so each day gets as much room as possible.
+    final rows = ((startOffset + daysInMonth) / 7).ceil();
 
     return LayoutBuilder(
       builder: (context, constraints) => GridView.builder(
@@ -445,16 +319,16 @@ class _MonthGrid extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 4),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 7,
-          mainAxisExtent: constraints.maxHeight / 6,
+          mainAxisExtent: constraints.maxHeight / rows,
         ),
-        itemCount: totalCells,
+        itemCount: rows * 7,
         itemBuilder: (context, index) {
           final dayIndex = index - startOffset + 1;
           if (dayIndex < 1 || dayIndex > daysInMonth) {
             return const SizedBox.shrink();
           }
           final day = DateTime(month.year, month.month, dayIndex);
-          final events = eventsByDay[day] ?? [];
+          final events = eventsByDay[wallDay(day)] ?? const [];
           final isToday = day == today;
           final isSelected = day == selectedDay;
           return _DayCell(
@@ -463,6 +337,7 @@ class _MonthGrid extends StatelessWidget {
             isToday: isToday,
             isSelected: isSelected,
             onTap: () => onDayTap(day),
+            onLongPress: () => onDayLongPress(day),
           );
         },
       ),
@@ -476,10 +351,10 @@ class _MonthGrid extends StatelessWidget {
 
 class _DayCell extends StatelessWidget {
   final DateTime day;
-  final List<CalendarEvent> events;
+  final List<CalendarOccurrence> events;
   final bool isToday;
   final bool isSelected;
-  final VoidCallback onTap;
+  final VoidCallback onTap, onLongPress;
 
   const _DayCell({
     required this.day,
@@ -487,6 +362,7 @@ class _DayCell extends StatelessWidget {
     required this.isToday,
     required this.isSelected,
     required this.onTap,
+    required this.onLongPress,
   });
 
   @override
@@ -504,14 +380,21 @@ class _DayCell extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final line = MediaQuery.textScalerOf(context).scale(11) + 4;
-        final capacity = ((constraints.maxHeight - 28 - line) / line)
-            .floor()
-            .clamp(0, 2);
-        final visibleEvents = events.take(capacity).toList();
+        // A timed label needs two short lines; an all-day title needs one.
+        final line = MediaQuery.textScalerOf(context).scale(9) * 1.2;
+        var room = constraints.maxHeight - 34;
+        final visibleEvents = <CalendarOccurrence>[];
+        for (final e in events) {
+          final reserve = visibleEvents.length + 1 < count ? line + 2 : 0;
+          final height = line * (e.allDay ? 1 : 2) + 3;
+          if (room - height < reserve) break;
+          room -= height;
+          visibleEvents.add(e);
+        }
         final overflow = count - visibleEvents.length;
         return GestureDetector(
           onTap: onTap,
+          onLongPress: onLongPress,
           behavior: HitTestBehavior.opaque,
           child: Container(
             margin: const EdgeInsets.all(1.5),
@@ -579,15 +462,14 @@ class _DayCell extends StatelessWidget {
 }
 
 class _EventChip extends StatelessWidget {
-  final CalendarEvent event;
+  final CalendarOccurrence event;
   const _EventChip({required this.event});
 
   @override
   Widget build(BuildContext context) {
-    final chipColor = event.color != 0
-        ? Color(event.color | 0xFF000000)
-        : Theme.of(context).colorScheme.primary;
+    final chipColor = Color(event.color);
     return Container(
+      width: double.infinity,
       margin: const EdgeInsets.symmetric(vertical: 0.5),
       padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 0.5),
       decoration: BoxDecoration(
@@ -595,11 +477,12 @@ class _EventChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(3),
       ),
       child: Text(
-        event.title,
-        maxLines: 1,
+        event.label,
+        maxLines: event.allDay ? 1 : 2,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: 9,
+          height: 1.2,
           color: _readableForeground(chipColor, Colors.white),
           fontWeight: FontWeight.w500,
         ),
@@ -614,119 +497,187 @@ class _EventChip extends StatelessWidget {
 
 class _DayDetailPanel extends StatelessWidget {
   final DateTime selectedDay;
-  final List<CalendarEvent> events;
+  final List<CalendarOccurrence> events;
+  final List<Record> notes;
 
-  const _DayDetailPanel({required this.selectedDay, required this.events});
+  const _DayDetailPanel({
+    required this.selectedDay,
+    required this.events,
+    required this.notes,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final df = DateFormat('EEEE, d/M', 'vi');
     final colors = context.colors;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Text(
+            DateFormat('EEEE, d/M', 'vi').format(selectedDay),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+        ),
+        Expanded(
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                df.format(selectedDay),
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: colors.textPrimary,
+              Expanded(
+                child: _DayColumn(
+                  title: 'Sự kiện',
+                  addTooltip: 'Thêm sự kiện',
+                  empty: 'Không có sự kiện',
+                  onAdd: () => showCalendarEntryForm(context, day: selectedDay),
+                  children: [
+                    for (final e in events)
+                      _DayItem(
+                        leading: Container(
+                          width: 4,
+                          height: 18,
+                          decoration: BoxDecoration(
+                            color: Color(e.color),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        text: e.label,
+                        onTap: () => showCalendarEntryForm(
+                          context,
+                          day: selectedDay,
+                          event: e,
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              if (events.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
+              VerticalDivider(width: 1, color: colors.borderSubtle),
+              Expanded(
+                child: _DayColumn(
+                  title: 'Ghi chú',
+                  addTooltip: 'Thêm ghi chú',
+                  empty: 'Không có ghi chú',
+                  onAdd: () => showCalendarEntryForm(
+                    context,
+                    day: selectedDay,
+                    asNote: true,
                   ),
-                  decoration: BoxDecoration(
-                    color: colors.primaryAccent.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    '${events.length} sự kiện',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: colors.primaryAccent,
-                    ),
-                  ),
+                  children: [
+                    for (final n in notes)
+                      _DayItem(
+                        leading: Icon(
+                          n.flag('is_pinned')
+                              ? Icons.push_pin
+                              : Icons.notes_rounded,
+                          size: 16,
+                          color: colors.primaryAccent,
+                        ),
+                        text: n.text('title'),
+                        onTap: () => showCalendarEntryForm(
+                          context,
+                          day: selectedDay,
+                          note: n,
+                        ),
+                      ),
+                  ],
                 ),
+              ),
             ],
           ),
         ),
-        if (events.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.event_busy_outlined,
-                  size: 16,
-                  color: colors.textMuted,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Không có sự kiện nào trong ngày này.',
-                    style: TextStyle(color: colors.textMuted, fontSize: 13),
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              itemCount: events.length,
-              itemBuilder: (context, i) {
-                final event = events[i];
-                final dotColor = event.color != 0
-                    ? Color(event.color | 0xFF000000)
-                    : colors.primaryAccent;
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 6),
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 2,
-                    ),
-                    dense: true,
-                    leading: Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: dotColor,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    title: Text(
-                      event.title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                      ),
-                    ),
-                    subtitle: Text(
-                      _eventTimeLabel(event),
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
       ],
     );
   }
+}
+
+class _DayColumn extends StatelessWidget {
+  final String title, addTooltip, empty;
+  final VoidCallback onAdd;
+  final List<Widget> children;
+  const _DayColumn({
+    required this.title,
+    required this.addTooltip,
+    required this.empty,
+    required this.onAdd,
+    required this.children,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 16),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: colors.textSecondary,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: addTooltip,
+                onPressed: onAdd,
+                icon: const Icon(Icons.add_rounded),
+                color: colors.primaryAccent,
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: children.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text(
+                    empty,
+                    style: TextStyle(fontSize: 12, color: colors.textMuted),
+                  ),
+                )
+              : ListView(padding: EdgeInsets.zero, children: children),
+        ),
+      ],
+    );
+  }
+}
+
+class _DayItem extends StatelessWidget {
+  final Widget leading;
+  final String text;
+  final VoidCallback onTap;
+  const _DayItem({
+    required this.leading,
+    required this.text,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: Row(
+          children: [
+            SizedBox(width: 20, child: Center(child: leading)),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                text,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

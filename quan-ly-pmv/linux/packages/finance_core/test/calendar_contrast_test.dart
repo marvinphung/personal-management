@@ -1,32 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:finance_core/app/theme.dart';
-import 'package:finance_core/features/calendar/calendar_screen.dart';
-import 'package:finance_core/features/calendar/calendar_providers.dart';
-import 'package:finance_core/features/calendar/calendar_models.dart';
-import 'pmv_calendar_screen_test.dart' show FakeCalendar;
-
-class DenseCalendar extends FakeCalendar {
-  @override
-  Future<List<CalendarEvent>> getEvents(
-    List<int> ids,
-    DateTime start,
-    DateTime end,
-  ) async => List.generate(
-    6,
-    (i) => CalendarEvent(
-      id: i,
-      title: 'Dense $i',
-      start: DateTime(2024, 1, 2, 9 + i),
-      end: DateTime(2024, 1, 2, 10 + i),
-      allDay: false,
-      calendarId: 1,
-      color: 0xFFFFEB3B,
-    ),
-  );
-}
+import 'pmv_calendar_screen_test.dart' show CalendarHarness, timed;
 
 double contrast(Color a, Color b) {
   final x = a.computeLuminance(), y = b.computeLuminance();
@@ -39,23 +15,18 @@ void main() {
     testWidgets(
       'dense calendar day and bright event chips remain readable in ${brightness.name}',
       (tester) async {
-        tester.view.physicalSize = const Size(390, 844);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
-        final theme = financeTheme(brightness);
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              calendarRepositoryProvider.overrideWithValue(DenseCalendar()),
-            ],
-            child: MaterialApp(
-              theme: theme,
-              home: CalendarScreen(initialDate: DateTime(2024, 1, 2)),
-            ),
-          ),
+        await CalendarHarness(tester).open(
+          DateTime(2024, 1, 2),
+          brightness: brightness,
+          events: [
+            for (var i = 0; i < 6; i++)
+              {
+                ...timed('Dense $i', '2024-01-02', 9 + i, 10 + i),
+                'color': 'yellow',
+              },
+          ],
         );
-        await tester.pumpAndSettle();
+        final theme = financeTheme(brightness);
         Color backgroundOf(Finder text, Color base) {
           final container = find
               .ancestor(
@@ -82,7 +53,7 @@ void main() {
           contrast(tester.widget<Text>(day).style!.color!, dayBg),
           greaterThanOrEqualTo(4.5),
         );
-        final chip = find.text('Dense 0').first;
+        final chip = find.text('Dense 0 (09:00 - 10:00)').first;
         expect(
           contrast(
             tester.widget<Text>(chip).style!.color!,

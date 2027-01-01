@@ -12,7 +12,7 @@
 | NFR-04 | Tương phản | Chữ nội dung nhỏ mục tiêu ít nhất 4.5:1; nhãn lịch phải đọc được cả ở ngày tô đậm/chip sự kiện màu sáng |
 | NFR-05 | Chính xác tiền | Không mất số 0, sai đơn vị hoặc sai số vì float; định dạng nhập và lưu giá trị đúng với tiền tệ |
 | NFR-06 | Bền vững/offline | Thay đổi và outbox không mất qua restart; retry an toàn, không tạo trùng bản ghi hoặc liên kết |
-| NFR-07 | Bảo mật/quyền | Chủ dữ liệu được phân tách; không nhúng secret quản trị vào client; lịch chỉ đọc, quyền Android hiển thị đúng trạng thái |
+| NFR-07 | Bảo mật/quyền | Chủ dữ liệu được phân tách; không nhúng secret quản trị vào client; nhập Google chỉ đọc; web kiểm tra mật khẩu trang ở máy chủ, không gửi tài khoản hay phiên PMV về trình duyệt và chỉ truy cập được lịch, ghi chú; quyền Android hiển thị đúng trạng thái |
 | NFR-08 | Bảo toàn dữ liệu | Cập nhật app bằng cùng signing identity; không reset/gỡ app hoặc xóa dữ liệu để làm cho kiểm tra qua |
 | NFR-09 | Phản hồi lỗi | Thiếu trường/quyền/mạng phải có phản hồi, giữ dữ liệu form và cho retry phần được hỗ trợ; không báo thành công giả |
 | NFR-10 | Tài liệu hiện hành | SRS nhất quán với quyết định được chốt; không lẫn plan, prompt hoặc báo cáo thực thi trong `docs/` |
@@ -43,7 +43,7 @@
 | AC-24 | Tiến độ và hoàn tất bill | Hiện nhóm chờ/hoàn tất, tiến độ và lịch sử; tiến độ bằng số đã trả ban đầu cộng số người các lần nhận, không đếm số giao dịch; trường Đã trả mặc định 1 là chủ bill và chỉnh được khi tạo/sửa; đủ người thì tự hoàn tất; sửa bill/lần nhận giữ liên kết và tính lại tiến độ; Hoàn tất thủ công không sinh thu; xóa lần nhận cập nhật dòng thu và tiến độ | FR-15/US-24 |
 | AC-25 | Tiền thực nhận và cloud bill | Lần nhận 100,000 rồi 250,000 phải thể hiện thực nhận 350,000, không giả định chia đều; dữ liệu cùng chủ/tiền tệ, cloud hỗ trợ cả hai bảng và retry không trùng | FR-15, FR-20/US-24 |
 | AC-19 | Ghi chú | Nội dung, ghim, mốc nhắc nhở/liên kết lưu và đọc lại đúng | FR-16/US-20 |
-| AC-20 | Calendar | Tháng sáu tuần không mất ngày cuối; ngày được chọn/sự kiện lặp/cả ngày/nhiều ngày hiển thị đúng | FR-17/US-21 |
+| AC-20 | Lịch | Tháng sáu tuần không mất ngày cuối; sự kiện lặp/cả ngày/nhiều ngày đúng và giống nhau trên app/web; sửa/xóa một lần không đổi lần khác; ghi chú không hiện trên lưới; nhập Google hai lần không trùng | FR-17, FR-21/US-21 |
 | AC-21 | Widget | Biến động 2×2 và Lịch 4×2 hiện được trên One UI; mở đúng tab/ngày; không quyền/rỗng không crash | FR-18/US-22 |
 | AC-22 | Offline/restart | Local/outbox còn nguyên và retry không nhân đôi khi có mạng | FR-20/US-23 |
 

@@ -12,6 +12,8 @@ enum Entity {
   shareBills,
   shareBillPayments,
   notes,
+  // Last on purpose: a calendar pull failure must not block financial data.
+  calendarEvents,
 }
 
 extension EntityTable on Entity {
@@ -20,6 +22,7 @@ extension EntityTable on Entity {
     Entity.debtPayments => 'debt_payments',
     Entity.shareBills => 'share_bills',
     Entity.shareBillPayments => 'share_bill_payments',
+    Entity.calendarEvents => 'calendar_events',
     _ => name,
   };
   static Entity parse(String table) =>
@@ -132,6 +135,16 @@ class Record {
       'person_id': null,
       'debt_id': null,
       'transaction_id': null,
+    },
+    Entity.calendarEvents => {
+      'note': null,
+      'color': 'teal',
+      'all_day': false,
+      'repeat_freq': 'none',
+      'repeat_interval': 1,
+      'repeat_weekdays': <int>[],
+      'repeat_until': null,
+      'excluded_dates': <String>[],
     },
   };
 }

@@ -154,6 +154,7 @@ class FinanceRepository {
     if (row.entity == Entity.notes && row.text('title').trim().isEmpty) {
       throw const FormatException('Title is required');
     }
+    if (row.entity == Entity.calendarEvents) _validateEvent(row);
     for (final key in ['amount', 'principal_amount']) {
       if (row.data.containsKey(key) &&
           (row.money(key) <= 0 || row.money(key) > Money.maxMinor)) {
@@ -280,6 +281,33 @@ class FinanceRepository {
       if (row.money('num_people') <= 0) {
         throw const FormatException('Số người phải lớn hơn 0');
       }
+    }
+  }
+
+  /// Mirrors the cloud constraints so an invalid event never enters the outbox.
+  void _validateEvent(Record row) {
+    final title = row.text('title').trim();
+    if (title.isEmpty || title.length > 500) {
+      throw const FormatException('Nhập tiêu đề sự kiện (tối đa 500 ký tự).');
+    }
+    final start = row.text('starts_at'), end = row.text('ends_at');
+    if (row.flag('all_day')
+        ? end.compareTo(start) <= 0 ||
+              !start.endsWith('T00:00:00') ||
+              !end.endsWith('T00:00:00')
+        : end.compareTo(start) < 0) {
+      throw const FormatException('Giờ kết thúc phải sau giờ bắt đầu.');
+    }
+    final weekdays = row.data['repeat_weekdays'] as List;
+    final interval = row.data['repeat_interval'] as int;
+    if (interval < 1 ||
+        interval > 999 ||
+        (row.text('repeat_freq') == 'weekly') != weekdays.isNotEmpty) {
+      throw const FormatException('Kiểm tra lại cách lặp của sự kiện.');
+    }
+    final until = row.data['repeat_until'] as String?;
+    if (until != null && until.compareTo(start.substring(0, 10)) < 0) {
+      throw const FormatException('Ngày kết thúc lặp phải sau ngày bắt đầu.');
     }
   }
 

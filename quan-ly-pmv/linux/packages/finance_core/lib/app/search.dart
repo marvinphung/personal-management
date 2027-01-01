@@ -1,6 +1,7 @@
 import '../core/localization/app_language.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/database/record.dart';
 import '../core/utils/tag_display.dart';
@@ -122,6 +123,10 @@ class _GlobalSearchState extends ConsumerState<GlobalSearch> {
                         'Giao dịch',
                       ),
                       Entity.notes => (Icons.notes_rounded, 'Ghi chú'),
+                      Entity.calendarEvents => (
+                        Icons.event_outlined,
+                        'Sự kiện',
+                      ),
                       Entity.debts => (Icons.handshake_outlined, 'Công nợ'),
                       Entity.people => (
                         Icons.person_outline_rounded,
@@ -176,6 +181,10 @@ class _GlobalSearchState extends ConsumerState<GlobalSearch> {
                         switch (r.entity) {
                           case Entity.transactions:
                             showTransactionDetail(context, r);
+                          case Entity.calendarEvents:
+                            context.go(
+                              '/calendar?date=${r.text('starts_at').substring(0, 10)}',
+                            );
                           case Entity.notes:
                             showNoteForm(context, record: r);
                           case Entity.debts:

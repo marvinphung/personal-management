@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import '../features/bank_import/bank_draft_repository.dart';
 import '../features/bank_import/bank_providers.dart';
+import '../features/calendar/calendar_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'providers.dart';
@@ -120,6 +121,7 @@ class _FinanceAppState extends ConsumerState<FinanceApp>
     // A restored signed-out session must stop capture and erase the old inbox.
     if (BankDraftRepository.supported) ref.watch(workspaceProvider);
     if (BankDraftRepository.supported) ref.watch(undoControllerProvider);
+    if (BankDraftRepository.supported) ref.watch(calendarSnapshotProvider);
     final signedIn = ref.watch(sessionProvider) != null;
     final language = ref.watch(languageProvider);
     if (_openInbox && signedIn && language != null) {

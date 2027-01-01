@@ -22,8 +22,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
-import java.util.Calendar
-import java.util.TimeZone
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[35])
@@ -60,23 +58,30 @@ class CalendarUnitTest {
         val bridge=CalendarBridge(activity,messenger)
         bridge.close()
     }
-    @Test fun defaultSelectionUsesVisibleSyncedCalendarsAndPersistsExplicitEmpty() {
+    @Test fun importSelectionDefaultsToVisibleSyncedCalendars() {
         assertEquals(listOf(1L),CalendarData.selected(context))
-        CalendarData.select(context,emptyList())
-        assertEquals(emptyList<Long>(),CalendarData.selected(context))
-        CalendarData.select(context,listOf(2L))
-        assertEquals(listOf(2L),CalendarData.selected(context))
-        try {CalendarData.select(context,listOf(99L));fail("Foreign calendar accepted")} catch(_:IllegalArgumentException) {}
     }
-    @Test fun allDayEndIsExclusiveAndIndependentOfDeviceZone() {
-        val utc=Calendar.getInstance(TimeZone.getTimeZone("UTC"));utc.clear();utc.set(2026,10,1)
-        val event=mapOf<String,Any?>("dtStart" to utc.timeInMillis,"dtEnd" to utc.timeInMillis+86400000,"allDay" to true)
-        val day=Calendar.getInstance(TimeZone.getTimeZone("GMT-08:00"));day.clear();day.set(2026,10,1)
-        assertTrue(CalendarData.occursOn(event,day));day.add(Calendar.DAY_OF_MONTH,1)
-        assertFalse(CalendarData.occursOn(event,day))
+    @Test fun snapshotDaysUseExclusiveMidnightEndAndSignOutClearsThem() {
+        CalendarSnapshot.save(context,"""[{"title":"Night","start":"2027-01-05T22:00:00","end":"2027-01-06T02:00:00","allDay":false},
+            {"title":"Trip","start":"2027-01-05T00:00:00","end":"2027-01-06T00:00:00","allDay":true}]""")
+        val (night,trip)=CalendarSnapshot.load(context)!!
+        assertEquals("Night (22:00 - 02:00)",night.label);assertEquals("Trip",trip.label)
+        assertTrue(night.occursOn("2027-01-06"));assertFalse(night.occursOn("2027-01-07"));assertFalse(night.occursOn("2027-01-04"))
+        assertTrue(trip.occursOn("2027-01-05"));assertFalse(trip.occursOn("2027-01-06"))
+        CalendarSnapshot.save(context,null)
+        assertNull(CalendarSnapshot.load(context))
+    }
+    @Test fun widgetShowsPublishedEventsWithoutCalendarPermission() {
+        Shadows.shadowOf(context).denyPermissions(Manifest.permission.READ_CALENDAR)
+        val today=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).format(java.util.Date())
+        CalendarSnapshot.save(context,"""[{"title":"Họp","start":"${today}T09:00:00","end":"${today}T10:00:00","allDay":false}]""")
+        val manager=Shadows.shadowOf(AppWidgetManager.getInstance(context))
+        val id=manager.createWidget(CalendarWidgetProvider::class.java,R.layout.calendar_widget)
+        CalendarWidgetProvider.update(context)
+        assertEquals("Họp (09:00 - 10:00)",manager.getViewFor(id).findViewById<TextView>(R.id.calendar_widget_events).text.toString())
     }
     @Test fun widgetRendersActualMonthDaysAndOpensCalendarWithoutFlutter() {
-        Shadows.shadowOf(context).grantPermissions(Manifest.permission.READ_CALENDAR)
+        CalendarSnapshot.save(context,"[]")
         val manager=Shadows.shadowOf(AppWidgetManager.getInstance(context))
         val id=manager.createWidget(CalendarWidgetProvider::class.java,R.layout.calendar_widget)
         CalendarWidgetProvider.update(context)
