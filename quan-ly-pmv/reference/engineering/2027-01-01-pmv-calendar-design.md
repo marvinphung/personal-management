@@ -108,6 +108,9 @@ Dart và TypeScript mỗi bên có một hàm thuần: nhận sự kiện và kh
 **Tạo mới [Đề xuất]**
 
 - Mỗi cột có nút `+` riêng, mở form đúng loại cho ngày đang chọn. Nhấn giữ ngày (app) hoặc bấm đúp ngày (web) mở nhanh form Sự kiện.
+- Kéo sự kiện (từ lưới hoặc cột bên dưới/bên cạnh) hay ghi chú (từ cột Ghi chú) thả lên ngày khác để chuyển ngày **[Người dùng]**. App: nhấn giữ rồi kéo. Web: kéo bằng chuột, Esc để hủy.
+  - Giờ và thời lượng giữ nguyên. Giữ trên mũi tên tháng để lật tháng khi đang kéo. Thả xong thì chọn ngày đích.
+  - Sự kiện lặp hỏi Chỉ lần này/Tất cả các lần. Chuyển tất cả dời cả ngày trong tuần, ngày kết thúc lặp và các ngày đã bỏ qua. Không cho chuyển tất cả khi chuỗi không thể dời đều (lặp tháng/năm sang tháng khác, lặp nhiều tuần một lần mà các thứ bị tách tuần).
 - Form có nút chuyển Sự kiện/Ghi chú khi tạo mới, giữ lại chữ đã gõ. Khi sửa thì không đổi loại.
 - Sự kiện: tiêu đề, cả ngày, bắt đầu, kết thúc, màu, lặp lại, ghi chú. Mặc định dài 1 tiếng; hôm nay lấy giờ tròn kế tiếp, ngày khác lấy 9:00.
 - Ghi chú: tiêu đề, ngày, nội dung, ghim. Đóng form đang nhập dở phải hỏi lại.

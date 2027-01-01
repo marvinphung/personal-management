@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { createEvent, deleteOne, label, noteDay, notesOn, resetsExclusions, saveNote, updateAll, updateOne, type CalendarEvent, type EventValues, type Note } from './entries'
+import { canMoveAll, createEvent, deleteOne, label, moveAll, moveNote, moveOne, noteDay, notesOn, resetsExclusions, saveNote, updateAll, updateOne, type CalendarEvent, type EventValues, type Note } from './entries'
 import { expandEvent, formatWall, groupByDay, parseDay, type EventTimes, parseTime } from './recurrence'
 
 interface Case { name: string; event: EventTimes; from: string; to: string; expected: string[][] }
@@ -65,4 +65,30 @@ it('reads the shared typed times', () => {
   const times = JSON.parse(readFileSync(new URL('../../../calendar-fixtures/time-input.json', import.meta.url), 'utf8'))
   for (const [text, time] of Object.entries(times.valid)) expect(parseTime(text), text).toBe(time)
   for (const text of times.invalid) expect(parseTime(text), text).toBeNull()
+})
+
+describe('moving to another day', () => {
+  const shown = (e: CalendarEvent) => expandEvent(e, from, to)
+  it('moves one occurrence and leaves the rest', () => {
+    const changes = moveOne(shown(series)[1]!, 2)
+    expect(labels(changes.map((c) => c.data as CalendarEvent))).toEqual([
+      '5 Họp (09:00 - 10:00)', '14 Họp (09:00 - 10:00)', '19 Họp (09:00 - 10:00)', '26 Họp (09:00 - 10:00)'])
+  })
+  it('moves a series with its weekdays, end and skipped dates', () => {
+    const e = { ...series, repeat_weekdays: [2, 7], repeat_until: '2027-01-20', excluded_dates: ['2027-01-12'] }
+    const moved = moveAll(shown(e)[1]!, 1)[0]!.data as CalendarEvent
+    expect(shown(moved).map((o) => o.start.getUTCDate())).toEqual([6, 11, 18, 20])
+    expect(moved).toMatchObject({ repeat_weekdays: [1, 3], repeat_until: '2027-01-21', excluded_dates: ['2027-01-13'] })
+  })
+  it('moves a series as one only when every date can follow', () => {
+    const can = (repeat_freq: EventValues['repeat_freq'], repeat_interval: number, repeat_weekdays: number[], days: number) =>
+      canMoveAll(shown({ ...series, repeat_freq, repeat_interval, repeat_weekdays })[0]!, days)
+    expect([can('weekly', 2, [2, 7], 1), can('weekly', 2, [2, 7], -2), can('monthly', 1, [], 27), can('yearly', 1, [], -5), can('yearly', 1, [], 365)]).toEqual(Array(5).fill(false))
+    expect([can('weekly', 2, [2, 4], 1), can('weekly', 2, [2], 9), can('weekly', 1, [2, 7], 1), can('daily', 3, [], 40), can('monthly', 1, [], 26)]).toEqual(Array(5).fill(true))
+  })
+  it('keeps the clock time of a note', () => {
+    const n = saveNote('u', null, { title: 'A', content: '', is_pinned: false, day: '2027-01-31' })[0]!.data as Note
+    const moved = moveNote({ ...n, reminder_at: new Date(2027, 0, 31, 14, 30).toISOString() }, '2027-02-01')[0]!.data as Note
+    expect(new Date(moved.reminder_at!)).toEqual(new Date(2027, 1, 1, 14, 30))
+  })
 })

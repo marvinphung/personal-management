@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { COLORS, label, notesOn, type CalendarEvent, type EventOccurrence, type Note } from '../lib/entries'
+import { canMoveAll, COLORS, label, moveAll, moveNote, moveOne, notesOn, type Change, type CalendarEvent, type EventOccurrence, type Note } from '../lib/entries'
 import { addDays, dayOf, formatDay, groupByDay, parseDay, toWall, weekday } from '../lib/recurrence'
-import { load, Locked } from '../lib/api'
+import { apply, load, Locked, operation } from '../lib/api'
 import { EntryDialog } from './EntryDialog'
+import { MoveDialog } from './MoveDialog'
+import { useDayDrag, type Dragged } from './useDayDrag'
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 const MAX_IN_CELL = 3
 const monthOf = (d: Date, offset = 0) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + offset))
 const today = () => dayOf(toWall(new Date()))
 const longDay = new Intl.DateTimeFormat('vi', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: 'UTC' })
+const color = (o: EventOccurrence) => `c-${o.event.color in COLORS ? o.event.color : 'teal'}`
+const distance = (from: string, to: string) => (parseDay(to).getTime() - parseDay(from).getTime()) / 86_400_000
 type Open = { day: string; asNote: boolean; event?: EventOccurrence; note?: Note }
 
 export function Calendar() {
@@ -21,6 +25,8 @@ export function Calendar() {
   const [selected, setSelected] = useState(() => formatDay(today()))
   const [month, setMonth] = useState(() => monthOf(today()))
   const [open, setOpen] = useState<Open | null>(null)
+  const [asking, setAsking] = useState<{ event: EventOccurrence; from: string; to: string } | null>(null)
+  const [moving, setMoving] = useState(false)
   const request = useRef(0)
 
   const refresh = useCallback(async () => {
@@ -61,8 +67,42 @@ export function Calendar() {
     go(monthOf(now).getTime() === next.getTime() ? now : next)
   }, [go, month])
 
+  async function save(changes: Change[], day: string) {
+    const before = { events, notes }
+    const merge = <T extends { id: string }>(list: T[], table: Change['table']) => {
+      const next = changes.filter((c) => c.table === table).map((c) => c.data as unknown as T)
+      return [...list.filter((r) => !next.some((n) => n.id === r.id)), ...next]
+    }
+    // Show the move at once; an older download must not undo it on screen.
+    request.current++
+    setMoving(true)
+    setEvents(merge(events, 'calendar_events'))
+    setNotes(merge(notes, 'notes'))
+    go(parseDay(day))
+    let failed = ''
+    try {
+      await apply(operation(changes))
+    } catch (e) {
+      failed = (e as Error).message
+      setEvents(before.events)
+      setNotes(before.notes)
+    }
+    await refresh()
+    if (failed) setError(failed)
+    setMoving(false)
+  }
+
+  function drop(item: Dragged, day: string) {
+    if (item.day === day) return
+    if (item.note) return void save(moveNote(item.note, day), day)
+    if (item.event.event.repeat_freq !== 'none') return setAsking({ event: item.event, from: item.day, to: day })
+    void save(moveAll(item.event, distance(item.day, day)), day)
+  }
+  const { drag, start } = useDayDrag(drop, (offset) => setMonth((m) => monthOf(m, offset)))
+  const canDrag = !!userId && !moving
+
   useEffect(() => {
-    if (open || !userId) return
+    if (open || asking || !userId) return
     const press = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return
       const action = {
@@ -73,7 +113,7 @@ export function Calendar() {
     }
     window.addEventListener('keydown', press)
     return () => window.removeEventListener('keydown', press)
-  }, [go, move, open, selected, userId])
+  }, [asking, go, move, open, selected, userId])
 
   const days = useMemo(() => groupByDay(events, month, monthOf(month, 1)), [events, month])
   const first = addDays(month, 1 - weekday(month))
@@ -82,11 +122,11 @@ export function Calendar() {
   const now = formatDay(today())
 
   return (
-    <div className="app">
+    <div className={drag ? 'app dragging' : 'app'}>
       <header>
         <h1>Tháng {month.getUTCMonth() + 1}, {month.getUTCFullYear()}</h1>
-        <button onClick={() => move(-1)} aria-label="Tháng trước" title="Tháng trước (←)">‹</button>
-        <button onClick={() => move(1)} aria-label="Tháng sau" title="Tháng sau (→)">›</button>
+        <button data-turn="-1" onClick={() => move(-1)} aria-label="Tháng trước" title="Tháng trước (←)">‹</button>
+        <button data-turn="1" onClick={() => move(1)} aria-label="Tháng sau" title="Tháng sau (→)">›</button>
         <button onClick={() => go(today())} title="Về hôm nay (T)">Hôm nay</button>
         <span className="status" role="status">
           {error ? <>{error} <button onClick={() => locked ? location.reload() : void refresh()}>{locked ? 'Nhập mật khẩu' : 'Thử lại'}</button></> : !loaded && 'Đang tải…'}
@@ -100,20 +140,28 @@ export function Calendar() {
             {Array.from({ length: weeks * 7 }, (_, i) => {
               const date = addDays(first, i), key = formatDay(date)
               if (date.getUTCMonth() !== month.getUTCMonth()) return <span key={key} className="blank" />
-              const list = days.get(key) ?? [], shown = list.length > MAX_IN_CELL ? MAX_IN_CELL - 1 : list.length
+              const list = days.get(key) ?? [], shown = list.slice(0, list.length > MAX_IN_CELL ? MAX_IN_CELL - 1 : MAX_IN_CELL)
               const load = list.length === 0 ? 0 : list.length <= 2 ? 1 : list.length <= 5 ? 2 : 3
               return (
                 <button
-                  key={key} className={`day load${load}${list.length <= 2 ? ' roomy' : ''}`} aria-pressed={key === selected}
+                  key={key} className={`day load${load}${list.length <= 2 ? ' roomy' : ''}${drag?.over === key ? ' over' : ''}`} data-day={key} aria-pressed={key === selected}
                   aria-current={key === now ? 'date' : undefined}
                   aria-label={`${longDay.format(date)}, ${list.length} sự kiện`}
+                  onPointerDown={(e) => {
+                    // Firefox reports presses inside a button on the button itself, so find the chip by position.
+                    const i = [...e.currentTarget.querySelectorAll('.chip')].findIndex((c) => {
+                      const r = c.getBoundingClientRect()
+                      return e.clientY >= r.top && e.clientY < r.bottom && e.clientX >= r.left && e.clientX < r.right
+                    })
+                    if (canDrag && shown[i]) start(e, { day: key, event: shown[i] })
+                  }}
                   onClick={() => setSelected(key)} onDoubleClick={() => userId && setOpen({ day: key, asNote: false })}
                 >
                   <b>{date.getUTCDate()}</b>
-                  {list.slice(0, shown).map((o) => (
-                    <span key={o.event.id + o.start.getTime()} className={`chip c-${o.event.color in COLORS ? o.event.color : 'teal'}`}>{label(o)}</span>
+                  {shown.map((o) => (
+                    <span key={o.event.id + o.start.getTime()} className={`chip ${color(o)}`}>{label(o)}</span>
                   ))}
-                  {list.length > shown && <small>+{list.length - shown}</small>}
+                  {list.length > shown.length && <small>+{list.length - shown.length}</small>}
                 </button>
               )
             })}
@@ -128,8 +176,11 @@ export function Calendar() {
               <ul>
                 {dayEvents.map((o) => (
                   <li key={o.event.id + o.start.getTime()}>
-                    <button onClick={() => setOpen({ day: selected, asNote: false, event: o })}>
-                      <i className={`bar c-${o.event.color in COLORS ? o.event.color : 'teal'}`} />{label(o)}
+                    <button
+                      onPointerDown={(e) => { if (canDrag) start(e, { day: selected, event: o }) }}
+                      onClick={() => setOpen({ day: selected, asNote: false, event: o })}
+                    >
+                      <i className={`bar ${color(o)}`} />{label(o)}
                     </button>
                   </li>
                 ))}
@@ -142,7 +193,10 @@ export function Calendar() {
               <ul>
                 {dayNotes.map((n) => (
                   <li key={n.id}>
-                    <button onClick={() => setOpen({ day: selected, asNote: true, note: n })}>
+                    <button
+                      onPointerDown={(e) => { if (canDrag) start(e, { day: selected, note: n }) }}
+                      onClick={() => setOpen({ day: selected, asNote: true, note: n })}
+                    >
                       {n.is_pinned && <span aria-label="Đã ghim">📌</span>}{n.title}
                     </button>
                   </li>
@@ -153,6 +207,17 @@ export function Calendar() {
           </div>
         </aside>
       </main>
+      {drag && <div className={`ghost ${drag.item.event ? color(drag.item.event) : 'c-teal'}`} style={{ left: drag.x, top: drag.y }}>
+        {drag.item.event ? label(drag.item.event) : drag.item.note!.title}</div>}
+      {asking && <MoveDialog
+        title={asking.event.event.title} day={longDay.format(parseDay(asking.to))}
+        canAll={canMoveAll(asking.event, distance(asking.from, asking.to))} onClose={() => setAsking(null)}
+        onPick={(all) => {
+          const days = distance(asking.from, asking.to)
+          setAsking(null)
+          void save(all ? moveAll(asking.event, days) : moveOne(asking.event, days), asking.to)
+        }}
+      />}
       {open && userId && <EntryDialog {...open} userId={userId} onClose={() => setOpen(null)} onChanged={refresh} />}
     </div>
   )

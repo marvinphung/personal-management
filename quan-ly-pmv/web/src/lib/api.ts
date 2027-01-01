@@ -28,5 +28,5 @@ export async function apply(op: Operation) {
   const status = await fetch('/api/calendar', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(op),
   }).then((r) => r.status, () => 0)
-  if (status !== 204) throw new Error(MESSAGES[status] ?? 'Chưa lưu được. Nội dung vẫn còn ở đây, kiểm tra mạng rồi thử lại.')
+  if (status !== 204) throw new Error(MESSAGES[status] ?? 'Chưa lưu được. Kiểm tra mạng rồi thử lại.')
 }

@@ -203,7 +203,7 @@ class _CalendarEntryFormState extends ConsumerState<CalendarEntryForm> {
         o != null &&
         o.recurring &&
         !CalendarService.ruleChanged(o.event, values)) {
-      all = await _askScope('Lưu thay đổi cho');
+      all = await askRepeatScope(context, 'Lưu thay đổi cho');
       if (all == null) return;
     }
     if (!asNote &&
@@ -261,7 +261,7 @@ class _CalendarEntryFormState extends ConsumerState<CalendarEntryForm> {
     final o = widget.event;
     var all = true;
     if (o != null && o.recurring) {
-      final choice = await _askScope('Xóa');
+      final choice = await askRepeatScope(context, 'Xóa');
       if (choice == null) return;
       all = choice;
     } else if (!await confirmDelete(context)) {
@@ -294,30 +294,6 @@ class _CalendarEntryFormState extends ConsumerState<CalendarEntryForm> {
       }
     }
   }
-
-  /// True for the series, false for this occurrence, null when cancelled.
-  Future<bool?> _askScope(String heading) => showDialog<bool>(
-    context: context,
-    builder: (context) => SimpleDialog(
-      title: Text(heading),
-      children: [
-        SimpleDialogOption(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Text('Chỉ lần này'),
-          ),
-        ),
-        SimpleDialogOption(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Text('Tất cả các lần'),
-          ),
-        ),
-      ],
-    ),
-  );
 
   Future<bool> _confirm(String heading, String body, String action) async =>
       await showDialog<bool>(
@@ -812,3 +788,33 @@ class _TimeFieldState extends State<_TimeField> {
     ),
   );
 }
+
+/// True for the series, false for this occurrence, null when cancelled.
+Future<bool?> askRepeatScope(
+  BuildContext context,
+  String heading, {
+  bool canAll = true,
+}) => showDialog<bool>(
+  context: context,
+  builder: (context) => SimpleDialog(
+    title: Text(heading),
+    children: [
+      for (final (all, text) in [
+        (false, 'Chỉ lần này'),
+        if (canAll) (true, 'Tất cả các lần'),
+      ])
+        SimpleDialogOption(
+          onPressed: () => Navigator.pop(context, all),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(text),
+          ),
+        ),
+      if (!canAll)
+        const Padding(
+          padding: EdgeInsets.fromLTRB(24, 4, 24, 8),
+          child: Text('Cả chuỗi lặp không dời sang ngày này được.'),
+        ),
+    ],
+  ),
+);

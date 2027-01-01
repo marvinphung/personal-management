@@ -1,4 +1,4 @@
-import { addDays, dayOf, formatDay, formatWall, parseWall, toWall, type EventTimes, type Occurrence } from './recurrence'
+import { addDays, dayOf, formatDay, formatWall, parseDay, parseWall, toWall, weekday, type EventTimes, type Occurrence } from './recurrence'
 
 interface Meta {
   id: string
@@ -81,6 +81,32 @@ export const updateOne = (o: EventOccurrence, v: EventValues): Change[] => [
   exclude(o),
   ...createEvent(o.event.user_id, { ...v, repeat_freq: 'none', repeat_interval: 1, repeat_weekdays: [], repeat_until: null }),
 ]
+/**
+ * False when shifting every date by this many days would not keep the series whole:
+ * months differ in length, and a multi-week rule must stay within its weeks.
+ */
+export function canMoveAll({ event: e, start: shown }: EventOccurrence, days: number) {
+  const start = parseWall(e.starts_at)
+  const sameMonth = (d: Date) => addDays(d, days).getUTCMonth() === d.getUTCMonth()
+  if (e.repeat_freq === 'monthly' || e.repeat_freq === 'yearly') return Math.abs(days) < 31 && sameMonth(start) && sameMonth(shown)
+  return e.repeat_freq !== 'weekly' || e.repeat_interval === 1
+    || new Set([weekday(start), ...e.repeat_weekdays].map((w) => Math.floor((w - 1 + days) / 7))).size === 1
+}
+
+/** Moves the whole series, including its skipped dates. */
+export function moveAll({ event: e }: EventOccurrence, days: number): Change[] {
+  const wall = (v: string) => formatWall(addDays(parseWall(v), days)), day = (v: string) => formatDay(addDays(parseDay(v), days))
+  return [event({
+    ...e, starts_at: wall(e.starts_at), ends_at: wall(e.ends_at),
+    repeat_weekdays: e.repeat_weekdays.map((w) => ((w - 1 + days) % 7 + 7) % 7 + 1).sort(),
+    repeat_until: e.repeat_until && day(e.repeat_until), excluded_dates: e.excluded_dates.map(day),
+  })]
+}
+export const moveOne = (o: EventOccurrence, days: number): Change[] => updateOne(o, {
+  title: o.event.title, note: o.event.note, color: o.event.color, all_day: o.event.all_day,
+  starts_at: formatWall(addDays(o.start, days)), ends_at: formatWall(addDays(o.end, days)),
+  repeat_freq: 'none', repeat_interval: 1, repeat_weekdays: [], repeat_until: null,
+})
 export const deleteOne = (o: EventOccurrence): Change[] => [exclude(o)]
 export const deleteEvent = (e: CalendarEvent): Change[] => [event({ ...e, deleted_at: new Date().toISOString() })]
 
@@ -99,6 +125,12 @@ export function saveNote(userId: string, existing: Note | null, v: NoteValues): 
     // Keep the original moment unless the day itself was changed.
     reminder_at: existing && noteDay(existing) === v.day ? existing.reminder_at : new Date(y, m - 1, d).toISOString(),
   })]
+}
+/** Keeps the note's clock time and only changes its day. */
+export function moveNote(n: Note, day: string): Change[] {
+  const at = new Date(n.reminder_at!), [y, m, d] = day.split('-').map(Number) as [number, number, number]
+  at.setFullYear(y, m - 1, d)
+  return [note({ ...n, reminder_at: at.toISOString() })]
 }
 export const deleteNote = (n: Note): Change[] => [note({ ...n, deleted_at: new Date().toISOString() })]
 

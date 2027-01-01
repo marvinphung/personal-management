@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,9 +7,11 @@ import '../../app/providers.dart';
 import '../bank_import/bank_draft_repository.dart';
 import '../../app/theme.dart';
 import '../../core/database/record.dart';
+import '../../app/widgets.dart';
 import 'calendar_entry_form.dart';
 import 'calendar_models.dart';
 import 'calendar_providers.dart';
+import 'calendar_service.dart';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -104,6 +107,43 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     );
   }
 
+  Future<void> _drop(_Dragged item, DateTime day) async {
+    final days = wallDay(day).difference(wallDay(item.day)).inDays;
+    if (days == 0) return;
+    final event = item.event;
+    bool? all = true;
+    if (event != null && event.recurring) {
+      all = await askRepeatScope(
+        context,
+        'Chuyển sang ${DateFormat('EEEE, d/M', 'vi').format(day)}',
+        canAll: CalendarService.canMoveAll(event, days),
+      );
+      if (all == null || !mounted) return;
+    }
+    try {
+      await saveAndSync(ref, (repo) {
+        final service = CalendarService(repo);
+        if (event == null) return service.moveNote(item.note!, day);
+        return all!
+            ? service.moveAll(event, days)
+            : service.moveOne(event, days);
+      });
+      if (!mounted) return;
+      setState(() => _selectedDay = day);
+      _showMonth(day);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(userError(context, e))));
+    }
+  }
+
+  void _turn(int months) {
+    final m = ref.read(selectedMonthCalendarProvider);
+    _showMonth(DateTime(m.year, m.month + months));
+  }
+
   void _goToday() {
     setState(() => _selectedDay = _dayOnly(DateTime.now()));
     _showMonth(_selectedDay);
@@ -156,6 +196,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             onPrev: () => _move(-1),
             onNext: () => _move(1),
             onToday: _goToday,
+            onTurn: _turn,
           ),
           _WeekdayRow(),
           const SizedBox(height: 4),
@@ -166,6 +207,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               today: _dayOnly(DateTime.now()),
               eventsByDay: events,
               selectedDay: _selectedDay,
+              onDrop: _drop,
               onDayTap: (day) => setState(() => _selectedDay = day),
               onDayLongPress: (day) {
                 setState(() => _selectedDay = day);
@@ -198,11 +240,15 @@ class _MonthHeader extends StatelessWidget {
   final VoidCallback onNext;
   final VoidCallback onToday;
 
+  /// Changes the month while an item is held over an arrow.
+  final ValueChanged<int> onTurn;
+
   const _MonthHeader({
     required this.month,
     required this.onPrev,
     required this.onNext,
     required this.onToday,
+    required this.onTurn,
   });
 
   @override
@@ -212,10 +258,16 @@ class _MonthHeader extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Row(
         children: [
-          IconButton(
-            icon: Icon(Icons.chevron_left_rounded, color: colors.textSecondary),
-            onPressed: onPrev,
-            tooltip: 'Tháng trước',
+          _TurnTarget(
+            onTurn: () => onTurn(-1),
+            child: IconButton(
+              icon: Icon(
+                Icons.chevron_left_rounded,
+                color: colors.textSecondary,
+              ),
+              onPressed: onPrev,
+              tooltip: 'Tháng trước',
+            ),
           ),
           Expanded(
             child: Text(
@@ -228,13 +280,16 @@ class _MonthHeader extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
           ),
-          IconButton(
-            icon: Icon(
-              Icons.chevron_right_rounded,
-              color: colors.textSecondary,
+          _TurnTarget(
+            onTurn: () => onTurn(1),
+            child: IconButton(
+              icon: Icon(
+                Icons.chevron_right_rounded,
+                color: colors.textSecondary,
+              ),
+              onPressed: onNext,
+              tooltip: 'Tháng sau',
             ),
-            onPressed: onNext,
-            tooltip: 'Tháng sau',
           ),
           ActionChip(
             label: const Text('Hôm nay'),
@@ -295,6 +350,7 @@ class _MonthGrid extends StatelessWidget {
   final Map<DateTime, List<CalendarOccurrence>> eventsByDay;
   final DateTime selectedDay;
   final ValueChanged<DateTime> onDayTap, onDayLongPress;
+  final void Function(_Dragged item, DateTime day) onDrop;
 
   const _MonthGrid({
     required this.month,
@@ -303,6 +359,7 @@ class _MonthGrid extends StatelessWidget {
     required this.selectedDay,
     required this.onDayTap,
     required this.onDayLongPress,
+    required this.onDrop,
   });
 
   @override
@@ -331,13 +388,17 @@ class _MonthGrid extends StatelessWidget {
           final events = eventsByDay[wallDay(day)] ?? const [];
           final isToday = day == today;
           final isSelected = day == selectedDay;
-          return _DayCell(
-            day: day,
-            events: events,
-            isToday: isToday,
-            isSelected: isSelected,
-            onTap: () => onDayTap(day),
-            onLongPress: () => onDayLongPress(day),
+          return DragTarget<_Dragged>(
+            onAcceptWithDetails: (d) => onDrop(d.data, day),
+            builder: (context, held, _) => _DayCell(
+              day: day,
+              events: events,
+              isToday: isToday,
+              isSelected: isSelected,
+              isTarget: held.isNotEmpty,
+              onTap: () => onDayTap(day),
+              onLongPress: () => onDayLongPress(day),
+            ),
           );
         },
       ),
@@ -354,6 +415,7 @@ class _DayCell extends StatelessWidget {
   final List<CalendarOccurrence> events;
   final bool isToday;
   final bool isSelected;
+  final bool isTarget;
   final VoidCallback onTap, onLongPress;
 
   const _DayCell({
@@ -361,6 +423,7 @@ class _DayCell extends StatelessWidget {
     required this.events,
     required this.isToday,
     required this.isSelected,
+    required this.isTarget,
     required this.onTap,
     required this.onLongPress,
   });
@@ -399,9 +462,9 @@ class _DayCell extends StatelessWidget {
           child: Container(
             margin: const EdgeInsets.all(1.5),
             decoration: BoxDecoration(
-              color: shading,
+              color: isTarget ? primary.withValues(alpha: 0.3) : shading,
               borderRadius: BorderRadius.circular(8),
-              border: isSelected
+              border: isSelected || isTarget
                   ? Border.all(color: primary, width: 2)
                   : Border.all(
                       color: colors.borderSubtle.withValues(alpha: 0.5),
@@ -439,7 +502,12 @@ class _DayCell extends StatelessWidget {
                   ),
                 ),
                 // Event chips
-                for (final e in visibleEvents) _EventChip(event: e),
+                for (final e in visibleEvents)
+                  _Movable(
+                    key: ValueKey((e.event.id, e.start)),
+                    item: _Dragged(day, event: e),
+                    child: _EventChip(event: e),
+                  ),
                 if (overflow > 0)
                   Text(
                     '+$overflow',
@@ -532,6 +600,7 @@ class _DayDetailPanel extends StatelessWidget {
                   children: [
                     for (final e in events)
                       _DayItem(
+                        item: _Dragged(selectedDay, event: e),
                         leading: Container(
                           width: 4,
                           height: 18,
@@ -564,6 +633,7 @@ class _DayDetailPanel extends StatelessWidget {
                   children: [
                     for (final n in notes)
                       _DayItem(
+                        item: _Dragged(selectedDay, note: n),
                         leading: Icon(
                           n.flag('is_pinned')
                               ? Icons.push_pin
@@ -647,37 +717,143 @@ class _DayColumn extends StatelessWidget {
 }
 
 class _DayItem extends StatelessWidget {
+  final _Dragged item;
   final Widget leading;
   final String text;
   final VoidCallback onTap;
   const _DayItem({
+    required this.item,
     required this.leading,
     required this.text,
     required this.onTap,
   });
 
   @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 44),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        child: Row(
-          children: [
-            SizedBox(width: 20, child: Center(child: leading)),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                text,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13),
+  Widget build(BuildContext context) => _Movable(
+    key: ValueKey((item.event?.event.id ?? item.note!.id, item.event?.start)),
+    item: item,
+    child: InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: Row(
+            children: [
+              SizedBox(width: 20, child: Center(child: leading)),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  text,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
+    ),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Moving an entry to another day
+// ---------------------------------------------------------------------------
+
+/// An event or a note picked up from [day].
+class _Dragged {
+  final DateTime day;
+  final CalendarOccurrence? event;
+  final Record? note;
+  const _Dragged(this.day, {this.event, this.note});
+}
+
+class _Movable extends StatelessWidget {
+  final _Dragged item;
+  final Widget child;
+  const _Movable({super.key, required this.item, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final event = item.event;
+    final color = event == null
+        ? Theme.of(context).colorScheme.primary
+        : Color(event.color);
+    return LongPressDraggable<_Dragged>(
+      data: item,
+      // Shorter than a cell's own long press, which creates an event.
+      delay: const Duration(milliseconds: 350),
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      // Above the finger, so the day underneath stays visible.
+      feedback: FractionalTranslation(
+        translation: const Offset(-0.5, -1.5),
+        child: Material(
+          color: color,
+          elevation: 6,
+          borderRadius: BorderRadius.circular(8),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 200),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Text(
+                event?.title ?? item.note!.text('title'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: _readableForeground(color, Colors.white),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      childWhenDragging: Opacity(opacity: 0.4, child: child),
+      child: child,
+    );
+  }
+}
+
+/// Holding an item here keeps turning the month.
+class _TurnTarget extends StatefulWidget {
+  final VoidCallback onTurn;
+  final Widget child;
+  const _TurnTarget({required this.onTurn, required this.child});
+  @override
+  State<_TurnTarget> createState() => _TurnTargetState();
+}
+
+class _TurnTargetState extends State<_TurnTarget> {
+  Timer? timer;
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => DragTarget<_Dragged>(
+    onWillAcceptWithDetails: (_) {
+      timer?.cancel();
+      timer = Timer.periodic(
+        const Duration(milliseconds: 700),
+        (_) => widget.onTurn(),
+      );
+      return true;
+    },
+    onLeave: (_) => timer?.cancel(),
+    onAcceptWithDetails: (_) => timer?.cancel(),
+    builder: (context, held, _) => DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: held.isEmpty
+            ? null
+            : Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
+      ),
+      child: widget.child,
     ),
   );
 }

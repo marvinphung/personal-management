@@ -243,6 +243,119 @@ void main() {
     expect(event.text('ends_at'), '2024-01-10T22:15:00');
   });
 
+  Future<TestGesture> pickUp(WidgetTester tester, Finder item) async {
+    final g = await tester.startGesture(tester.getCenter(item));
+    await tester.pump(const Duration(milliseconds: 400));
+    return g;
+  }
+
+  Future<void> dragTo(WidgetTester tester, Finder item, String day) async {
+    final g = await pickUp(tester, item);
+    await g.moveTo(tester.getCenter(find.text(day)));
+    await tester.pump();
+    await g.up();
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'dragging moves an event from the grid and a note from its list',
+    (tester) async {
+      final h = CalendarHarness(tester);
+      await h.open(
+        DateTime(2027, 1, 5),
+        events: [timed('Họp', '2027-01-05', 9, 10)],
+        notes: [
+          {
+            'title': 'Mua bánh',
+            'content': '',
+            'reminder_at': DateTime(2027, 1, 5, 8).toUtc().toIso8601String(),
+          },
+        ],
+      );
+      final g = await pickUp(tester, find.text('Mua bánh'));
+      await g.moveTo(tester.getCenter(find.text('20')));
+      await tester.pump();
+      await h.shot('app-drag');
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(
+        (await h.all(Entity.notes)).single.date('reminder_at').toLocal(),
+        DateTime(2027, 1, 20, 8),
+      );
+      // The target day is selected, so the note is still in sight.
+      expect(find.text('Mua bánh'), findsOneWidget);
+      await dragTo(tester, find.text('Họp (09:00 - 10:00)').first, '13');
+      final e = (await h.all(Entity.calendarEvents)).single;
+      expect(e.text('starts_at'), '2027-01-13T09:00:00');
+      expect(e.text('ends_at'), '2027-01-13T10:00:00');
+      // Dropping on its own day changes nothing and opens no form.
+      await dragTo(tester, find.text('Họp (09:00 - 10:00)').first, '13');
+      expect(find.text('Lưu'), findsNothing);
+      expect(
+        (await h.all(Entity.calendarEvents)).single.text('updated_at'),
+        e.text('updated_at'),
+      );
+    },
+  );
+
+  testWidgets('dragging a repeated event asks which ones to move', (
+    tester,
+  ) async {
+    final h = CalendarHarness(tester);
+    await h.open(
+      DateTime(2027, 1, 12),
+      events: [
+        {
+          ...timed('Lớp', '2027-01-05', 9, 10),
+          'repeat_freq': 'weekly',
+          'repeat_weekdays': [2],
+        },
+      ],
+    );
+    final item = find.text('Lớp (09:00 - 10:00)');
+    await dragTo(tester, item.last, '14');
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(await h.all(Entity.calendarEvents), hasLength(1));
+    await dragTo(tester, item.last, '14');
+    await tester.tap(find.text('Chỉ lần này'));
+    await tester.pumpAndSettle();
+    expect(await h.all(Entity.calendarEvents), hasLength(2));
+    await tester.tap(find.text('19'));
+    await tester.pumpAndSettle();
+    await dragTo(tester, item.last, '20');
+    await tester.tap(find.text('Tất cả các lần'));
+    await tester.pumpAndSettle();
+    final series = (await h.all(
+      Entity.calendarEvents,
+    )).firstWhere((e) => e.text('repeat_freq') == 'weekly');
+    expect(series.text('starts_at'), '2027-01-06T09:00:00');
+    expect(series.data['excluded_dates'], ['2027-01-13']);
+  });
+
+  testWidgets('holding over an arrow turns the month before dropping', (
+    tester,
+  ) async {
+    final h = CalendarHarness(tester);
+    await h.open(
+      DateTime(2027, 1, 5),
+      events: [timed('Họp', '2027-01-05', 9, 10)],
+    );
+    final g = await pickUp(tester, find.text('Họp (09:00 - 10:00)').first);
+    await g.moveTo(tester.getCenter(find.byTooltip('Tháng sau')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 750));
+    await tester.pump(const Duration(milliseconds: 100));
+    await g.moveTo(tester.getCenter(find.text('10')));
+    await tester.pump();
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(
+      (await h.all(Entity.calendarEvents)).single.text('starts_at'),
+      '2027-02-10T09:00:00',
+    );
+  });
+
   testWidgets('editing and deleting one weekly occurrence', (tester) async {
     final h = CalendarHarness(tester);
     await h.open(
