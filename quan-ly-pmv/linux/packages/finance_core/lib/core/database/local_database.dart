@@ -40,10 +40,18 @@ class LocalDatabase extends GeneratedDatabase {
       await customStatement('PRAGMA secure_delete=ON');
     },
   );
-  Future<void> put(Record record) => customStatement(
-    'INSERT INTO records(entity,id,payload) VALUES(?,?,?) ON CONFLICT(entity,id) DO UPDATE SET payload=excluded.payload',
-    [record.entity.table, record.id, jsonEncode(record.data)],
-  );
+
+  /// Returns whether the stored record is new or different.
+  Future<bool> put(Record record) async =>
+      await customUpdate(
+        'INSERT INTO records(entity,id,payload) VALUES(?,?,?) ON CONFLICT(entity,id) DO UPDATE SET payload=excluded.payload WHERE payload<>excluded.payload',
+        variables: [
+          Variable(record.entity.table),
+          Variable(record.id),
+          Variable(jsonEncode(record.data)),
+        ],
+      ) >
+      0;
   Future<Record?> get(Entity entity, String id) async {
     final rows = await customSelect(
       'SELECT payload FROM records WHERE entity=? AND id=?',
@@ -162,16 +170,19 @@ WHERE a.entity='accounts' AND json_extract(a.payload,'\$.deleted_at') IS NULL GR
   }
 
   Future<void> mergeRemote(List<Record> rows) async {
+    var changed = false;
     await transaction(() async {
       final dirty = (await pending())
           .expand((p) => p.rows)
           .map((r) => '${r.entity.table}/${r.id}')
           .toSet();
       for (final row in rows) {
-        if (!dirty.contains('${row.entity.table}/${row.id}')) await put(row);
+        if (dirty.contains('${row.entity.table}/${row.id}')) continue;
+        if (await put(row)) changed = true;
       }
     });
-    changes.add(null);
+    // The periodic sync pulls everything; announce only actual differences.
+    if (changed) changes.add(null);
   }
 
   Future<String?> metadata(String key) async => (await customSelect(

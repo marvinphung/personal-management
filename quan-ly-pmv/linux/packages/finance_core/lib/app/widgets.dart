@@ -13,7 +13,9 @@ class AsyncRecords extends StatelessWidget {
   const AsyncRecords({super.key, required this.value, required this.builder});
   @override
   Widget build(BuildContext context) => value.when(
-    skipLoadingOnReload: false,
+    // Every sync and save reloads the records. Keep the current content, and its
+    // scroll position, until the new rows are ready.
+    skipLoadingOnReload: true,
     data: builder,
     loading: () => const Center(child: CircularProgressIndicator()),
     error: (_, _) => Center(
