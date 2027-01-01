@@ -24,7 +24,7 @@ Giao diện dùng nhận diện PMV trong brand kit, phù hợp Android/Material
 | Ứng dụng ngân hàng trên A54 | Cung cấp thông báo giao dịch để bộ tiếp nhận native đọc khi đã được cho phép |
 | Android/One UI | Notification Access và màn hình chính chứa widget |
 | Supabase | Đăng nhập, lưu cloud, giới hạn truy cập theo chủ dữ liệu và đồng bộ |
-| Web lịch | Trang chỉ có lịch, host trên Vercel, mở bằng một mật khẩu, đọc và ghi lịch trên Supabase để chỉnh sửa trên laptop |
+| Web lịch | Trang chỉ có lịch, chạy trên máy chủ riêng, chỉ vào được trong mạng Tailscale, mở bằng một mật khẩu, đọc và ghi lịch trên Supabase để chỉnh sửa trên laptop |
 | Google Calendar | Chỉ là nguồn nhập sự kiện cũ một lần, chỉ đọc |
 
 ## Điều hướng chính

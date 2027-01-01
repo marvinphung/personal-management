@@ -15,6 +15,22 @@ void main() {
             ).readAsStringSync(),
           )
           as List;
+  test('shared typed times', () {
+    final times =
+        jsonDecode(
+              File(
+                '../../../calendar-fixtures/time-input.json',
+              ).readAsStringSync(),
+            )
+            as Map;
+    for (final e in (times['valid'] as Map).entries) {
+      final time = parseTime(e.key)!;
+      expect(formatTime(DateTime.utc(2027).add(time)), e.value, reason: e.key);
+    }
+    for (final text in times['invalid'] as List) {
+      expect(parseTime(text), isNull, reason: text);
+    }
+  });
   for (final c in cases) {
     test('shared recurrence: ${c['name']}', () {
       final found = expandEvent(

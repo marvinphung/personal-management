@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { openCookie } from '../../server/gate'
+import { openCookie } from './gate'
 
 const ENV = { CALENDAR_PASSWORD: 'Gia@2026', SUPABASE_URL: 'https://x.supabase.co', SUPABASE_ANON_KEY: 'sb_publishable_x', PMV_EMAIL: 'a@example.com', PMV_PASSWORD: 'tai-khoan' }
 let calls: { path: string; body: string }[] = [], rpc: () => Response
@@ -24,16 +24,21 @@ const request = (body?: unknown, open = true) => new Request('https://cal.test/a
   method: body ? 'POST' : 'GET', body: body ? JSON.stringify(body) : undefined,
   headers: open ? { cookie: openCookie('Gia@2026').split(';')[0]! } : {},
 })
+const load = async () => {
+  const { handle } = await import('./app')
+  const run = (r: Request) => handle(r, () => undefined)
+  return { GET: run, POST: run }
+}
 const change = (table: string) => ({ id: 'op', changes: [{ table, data: {} }] })
 
-test('the function checks the password itself', async () => {
-  const api = await import('../../api/calendar')
+test('data needs the password', async () => {
+  const api = await load()
   expect((await api.GET(request(undefined, false))).status).toBe(401)
   expect((await api.POST(request(change('notes'), false))).status).toBe(401)
   expect(calls).toEqual([])
 })
 test('reads only the calendar, signs in once and never returns the session', async () => {
-  const api = await import('../../api/calendar')
+  const api = await load()
   const text = await (await api.GET(request())).text()
   expect(JSON.parse(text)).toEqual({ user_id: 'u1', events: [{ id: 'e' }], notes: [{ id: 'n' }] })
   await api.GET(request())
@@ -42,7 +47,7 @@ test('reads only the calendar, signs in once and never returns the session', asy
   expect(text).not.toContain('bi-mat')
 })
 test('finance tables are refused, mixed in or not', async () => {
-  const api = await import('../../api/calendar')
+  const api = await load()
   for (const table of ['transactions', 'debts', 'accounts', '']) {
     const mixed = { id: 'op', changes: [...change('notes').changes, ...change(table).changes] }
     expect((await api.POST(request(change(table)))).status).toBe(400)
@@ -52,7 +57,7 @@ test('finance tables are refused, mixed in or not', async () => {
   expect(calls).toEqual([])
 })
 test('reports saved, conflict, clock and failure separately', async () => {
-  const api = await import('../../api/calendar')
+  const api = await load()
   const save = async () => (await api.POST(request(change('calendar_events')))).status
   expect(await save()).toBe(204)
   rpc = () => json({ conflict: true })
@@ -64,7 +69,16 @@ test('reports saved, conflict, clock and failure separately', async () => {
 })
 test('missing account settings fail without a request', async () => {
   vi.stubEnv('PMV_PASSWORD', '')
-  const api = await import('../../api/calendar')
-  expect((await api.GET(request())).status).toBe(502)
+  const api = await load()
+  expect((await api.GET(request())).status).toBe(503)
   expect(calls).toEqual([])
+})
+test('a refused account is reported apart from network trouble', async () => {
+  const api = await load(), before = globalThis.fetch
+  vi.stubGlobal('fetch', async () => json({ code: 'invalid_credentials', message: 'x' }, 400))
+  expect((await api.GET(request())).status).toBe(503)
+  vi.stubGlobal('fetch', async () => { throw new TypeError('offline') })
+  expect((await api.GET(request())).status).toBe(502)
+  vi.stubGlobal('fetch', before)
+  expect((await api.GET(request())).status).toBe(200)
 })

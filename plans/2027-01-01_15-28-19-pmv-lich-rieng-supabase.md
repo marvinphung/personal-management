@@ -45,4 +45,4 @@ status: in_progress
 - Đã áp dụng migration 015 lên Supabase thật (người dùng yêu cầu) và kiểm tra RLS, quyền, RPC. Sổ migration thiếu dòng 008–011 dù thay đổi đã có trên DB; chưa sửa sổ.
 - Web chỉ hỏi mật khẩu trang (người dùng chọn), tài khoản PMV nằm ở máy chủ Vercel. Đã build bằng Vercel CLI cục bộ và thử trong trình duyệt với Supabase giả lập.
 - Đã cài đè bản debug 1.3.0+8 lên A54 (bản cũ cũng ký bằng khóa debug, APK release không cài đè được). Tiến trình chạy, không thấy crash trong log; chưa xem được giao diện và widget vì máy khóa màn hình.
-- Chưa nhập Google, chưa đưa web lên Vercel.
+- Người dùng bỏ Vercel: web chạy bằng container trên máy chủ riêng, chỉ mở trong mạng Tailscale. Chưa nhập tài khoản PMV trên máy chủ, chưa nhập Google.

@@ -37,7 +37,7 @@ export function Calendar() {
     } catch (e) {
       if (id !== request.current) return
       setLocked(e instanceof Locked)
-      setError(e instanceof Locked ? e.message : 'Không tải được lịch mới nhất. Kiểm tra mạng.')
+      setError((e as Error).message)
     }
   }, [])
 
@@ -62,7 +62,7 @@ export function Calendar() {
   }, [go, month])
 
   useEffect(() => {
-    if (open) return
+    if (open || !userId) return
     const press = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return
       const action = {
@@ -73,7 +73,7 @@ export function Calendar() {
     }
     window.addEventListener('keydown', press)
     return () => window.removeEventListener('keydown', press)
-  }, [go, move, open, selected])
+  }, [go, move, open, selected, userId])
 
   const days = useMemo(() => groupByDay(events, month, monthOf(month, 1)), [events, month])
   const first = addDays(month, 1 - weekday(month))
@@ -107,7 +107,7 @@ export function Calendar() {
                   key={key} className={`day load${load}${list.length <= 2 ? ' roomy' : ''}`} aria-pressed={key === selected}
                   aria-current={key === now ? 'date' : undefined}
                   aria-label={`${longDay.format(date)}, ${list.length} sự kiện`}
-                  onClick={() => setSelected(key)} onDoubleClick={() => setOpen({ day: key, asNote: false })}
+                  onClick={() => setSelected(key)} onDoubleClick={() => userId && setOpen({ day: key, asNote: false })}
                 >
                   <b>{date.getUTCDate()}</b>
                   {list.slice(0, shown).map((o) => (
@@ -124,7 +124,7 @@ export function Calendar() {
           <div className="columns">
             <section>
               <div className="head"><h3>Sự kiện</h3>
-                <button aria-label="Thêm sự kiện" title="Thêm sự kiện (N)" onClick={() => setOpen({ day: selected, asNote: false })}>+</button></div>
+                <button aria-label="Thêm sự kiện" title="Thêm sự kiện (N)" disabled={!userId} onClick={() => setOpen({ day: selected, asNote: false })}>+</button></div>
               <ul>
                 {dayEvents.map((o) => (
                   <li key={o.event.id + o.start.getTime()}>
@@ -138,7 +138,7 @@ export function Calendar() {
             </section>
             <section>
               <div className="head"><h3>Ghi chú</h3>
-                <button aria-label="Thêm ghi chú" title="Thêm ghi chú (G)" onClick={() => setOpen({ day: selected, asNote: true })}>+</button></div>
+                <button aria-label="Thêm ghi chú" title="Thêm ghi chú (G)" disabled={!userId} onClick={() => setOpen({ day: selected, asNote: true })}>+</button></div>
               <ul>
                 {dayNotes.map((n) => (
                   <li key={n.id}>

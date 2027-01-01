@@ -1,8 +1,5 @@
-import { next } from '@vercel/functions'
-import { lockCookie, openCookie, opened, same } from './server/gate.js'
-
-// No matcher: every path, scripts included, stays behind the password.
-export const config = { runtime: 'nodejs' }
+import { GET, POST } from './calendar.ts'
+import { lockCookie, openCookie, opened, same } from './gate.ts'
 
 function page(status: number, error = '') {
   return new Response(`<!doctype html>
@@ -31,17 +28,22 @@ const home = (cookie: string) => new Response(null, {
   status: 303, headers: { location: '/', 'cache-control': 'no-store', 'set-cookie': cookie },
 })
 
-export default async function middleware(request: Request) {
+// One attempt at a time, each taking a second, whether right or wrong.
+let attempts = Promise.resolve()
+const wait = () => attempts = attempts.then(() => new Promise((done) => setTimeout(done, 1000)))
+
+/** Answers everything; files and data are only reachable once the password is accepted. */
+export async function handle(request: Request, file: (path: string) => Response | undefined) {
   const password = process.env.CALENDAR_PASSWORD
-  if (!password) return page(503, 'Chưa cài CALENDAR_PASSWORD trên Vercel.')
-  if (opened(request)) {
-    return request.method === 'POST' && new URL(request.url).pathname === '/lock' ? home(lockCookie) : next()
+  if (!password) return page(503, 'Máy chủ chưa cài CALENDAR_PASSWORD.')
+  const { pathname } = new URL(request.url), post = request.method === 'POST'
+  if (!opened(request)) {
+    if (!post || pathname !== '/') return page(401)
+    const given = await request.formData().then((f) => f.get('password'), () => null)
+    await wait()
+    return typeof given === 'string' && same(given, password) ? home(openCookie(password)) : page(401, 'Mật khẩu chưa đúng.')
   }
-  if (request.method !== 'POST') return page(401)
-  const given = await request.formData().then((f) => f.get('password'), () => null)
-  if (typeof given !== 'string' || !same(given, password)) {
-    await new Promise((done) => setTimeout(done, 1000)) // Slows down guessing.
-    return page(401, 'Mật khẩu chưa đúng.')
-  }
-  return home(openCookie(password))
+  if (post && pathname === '/lock') return home(lockCookie)
+  if (pathname === '/api/calendar') return post ? POST(request) : GET()
+  return file(pathname === '/' ? '/index.html' : pathname) ?? new Response('Not found', { status: 404 })
 }

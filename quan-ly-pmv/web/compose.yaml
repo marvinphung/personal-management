@@ -1,0 +1,13 @@
+name: pmv-calendar
+services:
+  web:
+    build: .
+    container_name: pmv-calendar
+    env_file: [{ path: .env, format: raw }]
+    # Local only: Tailscale Serve adds HTTPS in front.
+    ports: ["127.0.0.1:4190:4190"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m

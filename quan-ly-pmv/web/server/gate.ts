@@ -3,7 +3,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 const COOKIE = '__Host-pmv_gate', DAYS = 30
 const digest = (value: string) => createHash('sha256').update(value).digest()
 export const same = (a: string, b: string) => timingSafeEqual(digest(a), digest(b))
-/** Keyed by the password, so changing it on Vercel signs every browser out. */
+/** Keyed by the password, so changing it signs every browser out. */
 const sign = (expires: string, password: string) => createHmac('sha256', password).update(`pmv-gate:${expires}`).digest('hex')
 
 export function opened(request: Request) {

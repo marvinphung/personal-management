@@ -5,6 +5,7 @@ import {
 } from '../lib/entries'
 import { addDays, formatDay, formatTime, parseDay, parseWall, toWall, weekday, type Frequency } from '../lib/recurrence'
 import { apply, operation, type Operation } from '../lib/api'
+import { TimeInput } from './TimeInput'
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 const REPEATS: [Frequency, string, string][] = [
@@ -31,7 +32,7 @@ function initial({ day, event: o, note }: Props) {
   return {
     title: e?.title ?? note?.title ?? '',
     allDay: e?.all_day ?? false,
-    startDay: formatDay(start), startTime: formatTime(start),
+    startDay: formatDay(start), startTime: formatTime(start), startWrong: false, endWrong: false,
     // The form shows the last included day for all-day events.
     endDay: formatDay(e?.all_day ? addDays(end, -1) : end), endTime: formatTime(end),
     color: e?.color ?? (saved in COLORS ? saved : 'teal'),
@@ -57,7 +58,8 @@ function eventValues(f: Form): EventValues {
   }
 }
 function timeProblem(f: Form) {
-  if (!f.startDay || !f.endDay || (!f.allDay && (!f.startTime || !f.endTime))) return 'Chọn đủ ngày và giờ.'
+  if (!f.startDay || !f.endDay) return 'Chọn đủ ngày.'
+  if (!f.allDay && (f.startWrong || f.endWrong)) return 'Giờ phải từ 00:00 đến 23:59, ví dụ 19:30.'
   if (`${f.endDay}${f.allDay ? '' : f.endTime}` < `${f.startDay}${f.allDay ? '' : f.startTime}`) return 'Kết thúc phải sau bắt đầu.'
   if (f.freq !== 'none' && !(f.interval >= 1 && f.interval <= 999 && Number.isInteger(f.interval))) return 'Số kỳ lặp phải từ 1 đến 999.'
   if (f.freq !== 'none' && f.until && f.until < f.startDay) return 'Ngày kết thúc lặp phải sau ngày bắt đầu.'
@@ -72,6 +74,7 @@ export function EntryDialog(props: Props) {
   const [asNote, setAsNote] = useState(props.asNote)
   const [showNote, setShowNote] = useState(!!start.eventNote)
   const [scope, setScope] = useState<'save' | 'delete' | null>(null)
+  const [typing, setTyping] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const last = useRef<{ key: string; op: Operation } | null>(null)
@@ -86,9 +89,9 @@ export function EntryDialog(props: Props) {
   }
 
   function moveStart(day: string, time: string) {
-    if (!day || !time) return set({ startDay: day, startTime: time })
-    const before = parseWall(`${form.startDay || day}T${form.startTime || time}:00`), next = parseWall(`${day}T${time}:00`)
-    const end = parseWall(`${form.endDay || day}T${form.endTime || time}:00`)
+    if (!day) return set({ startDay: day })
+    const before = parseWall(`${form.startDay || day}T${form.startTime}:00`), next = parseWall(`${day}T${time}:00`)
+    const end = parseWall(`${form.endDay || day}T${form.endTime}:00`)
     const moved = new Date(end.getTime() + next.getTime() - before.getTime())
     const old = weekday(before)
     const kept = form.weekdays.length === 1 && form.weekdays[0] === old ? [] : form.weekdays
@@ -101,7 +104,7 @@ export function EntryDialog(props: Props) {
   function toggleAllDay(allDay: boolean) {
     // Returning from all-day gives a usable one-hour slot.
     const reset = !allDay && form.startTime === '00:00'
-    set({ allDay, ...(reset && { startTime: '09:00', endTime: '10:00' }) })
+    set({ allDay, startWrong: false, endWrong: false, ...(reset && { startTime: '09:00', endTime: '10:00' }) })
   }
 
   /** Reuses the operation id when the same content is retried after a failure. */
@@ -130,7 +133,7 @@ export function EntryDialog(props: Props) {
         { title: form.title, content: form.content, is_pinned: form.pinned, day: form.noteDay }))
     }
     if (!form.title.trim()) return setError('Nhập tiêu đề sự kiện.')
-    if (timeProblem(form)) return setError('')
+    if (timeProblem(form)) { setTyping(false); return setError('') }
     const values = eventValues(form)
     if (!o) return void run(`event${JSON.stringify(form)}`, () => createEvent(userId, values))
     const series = o.event.repeat_freq !== 'none' && !ruleChanged(o.event, values)
@@ -146,7 +149,8 @@ export function EntryDialog(props: Props) {
     void run(`delete${all}`, () => note ? deleteNote(note) : all === false ? deleteOne(o!) : deleteEvent(o!.event))
   }
 
-  const problem = asNote ? '' : timeProblem(form)
+  // A half-typed time is not a mistake yet.
+  const problem = asNote || typing ? '' : timeProblem(form)
   const unit = REPEATS.find(([k]) => k === form.freq)![2]
   return (
     <dialog
@@ -186,11 +190,14 @@ export function EntryDialog(props: Props) {
           <label className="row"><span>Cả ngày</span><input type="checkbox" checked={form.allDay} onChange={(e) => toggleAllDay(e.target.checked)} /></label>
           <div className="row"><span>Bắt đầu</span><span>
             <input type="date" aria-label="Ngày bắt đầu" value={form.startDay} onChange={(e) => moveStart(e.target.value, form.startTime)} />
-            {!form.allDay && <input type="time" aria-label="Giờ bắt đầu" value={form.startTime} onChange={(e) => moveStart(form.startDay, e.target.value)} />}
+            {!form.allDay && <TimeInput label="Giờ bắt đầu" value={form.startTime} onTyping={setTyping} onChange={(t) => {
+              if (t) moveStart(form.startDay, t)
+              set({ startWrong: !t })
+            }} />}
           </span></div>
           <div className="row"><span>Kết thúc</span><span>
             <input type="date" aria-label="Ngày kết thúc" value={form.endDay} onChange={(e) => set({ endDay: e.target.value })} />
-            {!form.allDay && <input type="time" aria-label="Giờ kết thúc" value={form.endTime} onChange={(e) => set({ endTime: e.target.value })} />}
+            {!form.allDay && <TimeInput label="Giờ kết thúc" value={form.endTime} onTyping={setTyping} onChange={(t) => set({ endWrong: !t, ...(t && { endTime: t }) })} />}
           </span></div>
           {problem && <p className="error" role="alert">{problem}</p>}
           <div className="row"><span>Màu</span><span className="colors">

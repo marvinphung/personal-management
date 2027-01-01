@@ -15,7 +15,7 @@ Thành công nghĩa là lịch mở ra luôn có dữ liệu, sửa ở một n�
 **Mục tiêu**
 
 - Tạo, sửa, xóa sự kiện trong app; chạy được khi mất mạng.
-- Web chỉ có lịch, đọc thẳng Supabase, host trên Vercel, chỉnh sửa được trên laptop **[Người dùng]**.
+- Web chỉ có lịch, đọc thẳng Supabase, chạy trên máy chủ riêng qua Tailscale (ban đầu dự định Vercel), chỉnh sửa được trên laptop **[Người dùng]**.
 - Tạo và xem Ghi chú theo ngày ngay trong lịch, trên cả app và web **[Người dùng]**.
 - Widget Lịch 4×2 dùng dữ liệu PMV.
 - Nhập một lần sự kiện cũ từ Google **[Đề xuất]**.
@@ -33,7 +33,7 @@ Thành công nghĩa là lịch mở ra luôn có dữ liệu, sửa ở một n�
 
 | Cách | Đánh đổi | Kết quả |
 |---|---|---|
-| Web riêng React + TypeScript, gọi thẳng Supabase | Nhẹ, không thêm máy chủ; phải viết UI web và có hai bản tính lặp lại | **Người dùng chọn**; sau đó thêm một hàm Vercel để chỉ cần mật khẩu trang |
+| Web riêng React + TypeScript, gọi thẳng Supabase | Nhẹ, không thêm máy chủ; phải viết UI web và có hai bản tính lặp lại | **Người dùng chọn**; sau đó thêm một máy chủ nhỏ để chỉ cần mật khẩu trang |
 | Flutter web từ app hiện có | Dùng lại UI; lõi lưu trữ đang dùng `dart:io` và SQLite native nên phải sửa phần giữ sổ thu chi | Loại |
 | Next.js có máy chủ trung gian | Dễ mở rộng; thêm một lớp có thể lỗi mà chưa có nhu cầu | Loại |
 
@@ -43,7 +43,7 @@ Thành công nghĩa là lịch mở ra luôn có dữ liệu, sửa ở một n�
 App A54: UI lịch -> SQLite + outbox -> finance_apply --+
             |                                          +--> Supabase: calendar_events
             +-> bản chụp sự kiện -> Widget 4x2         |
-Web (Vercel): UI lịch -> api/calendar (máy chủ) -------+
+Web (máy chủ riêng): UI lịch -> /api/calendar ---------+
 ```
 
 - Đọc: `select` trên `calendar_events` và `notes`, RLS giới hạn theo chủ dữ liệu.
@@ -161,9 +161,9 @@ Giới hạn: sửa trên web khi app đang đóng thì widget chỉ cập nhậ
 
 **Bảo mật**
 
-- `middleware.ts` hỏi mật khẩu trang (`CALENDAR_PASSWORD`) ở máy chủ trước khi trả bất kỳ file nào; cookie ký, `HttpOnly`, 30 ngày. Đổi mật khẩu thì mọi máy phải nhập lại.
-- Tài khoản PMV chỉ nằm trong biến môi trường máy chủ; `api/calendar.ts` đăng nhập thay người dùng và không trả phiên về trình duyệt.
-- Hàm này tự kiểm tra lại mật khẩu trang và chỉ nhận `calendar_events`, `notes`; mật khẩu trang không mở được dữ liệu thu chi.
+- `server/app.ts` hỏi mật khẩu trang (`CALENDAR_PASSWORD`) ở máy chủ trước khi trả bất kỳ file nào; cookie ký, `HttpOnly`, 30 ngày. Đổi mật khẩu thì mọi máy phải nhập lại.
+- Tài khoản PMV chỉ nằm trong biến môi trường máy chủ; `server/calendar.ts` đăng nhập thay người dùng và không trả phiên về trình duyệt.
+- Phần này chỉ nhận `calendar_events`, `notes`; mật khẩu trang không mở được dữ liệu thu chi.
 - CSP chỉ cho kết nối về chính trang, không nhúng script bên thứ ba, và đặt `noindex`.
 
 ## 11. Xung đột và lỗi
@@ -177,7 +177,7 @@ Giới hạn: sửa trên web khi app đang đóng thì widget chỉ cập nhậ
 
 1. Migration và test SQL trên DB cô lập; áp dụng lên Supabase thật chỉ khi người dùng đồng ý tại thời điểm đó.
 2. Bản app 1: lịch mới, widget mới, màn nhập Google.
-3. Web: chạy thử cục bộ, sau đó người dùng nối repo với Vercel, chọn Root Directory `quan-ly-pmv/web` và nhập các biến trong `web/.env.example`.
+3. Web: chạy thử cục bộ, sau đó đưa container lên máy chủ riêng theo `web/README.md`.
 4. Người dùng nhập dữ liệu và xác nhận đã đủ.
 5. Bản app 2: gỡ màn nhập, `CalendarBridge` đọc Google, email tài khoản viết cứng trong code và quyền `READ_CALENDAR`.
 

@@ -1,20 +1,20 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { opened } from '../server/gate.js'
 
 // The PMV account stays here. The browser only ever gets these two tables,
 // so the page password does not open any finance data.
 const TABLES = ['calendar_events', 'notes']
 const PAGE = 500
 
+class AccountError extends Error { name = 'AccountError' }
 interface Login { client: SupabaseClient; userId: string; expires: number }
 let login: Promise<Login> | undefined
 
 async function signIn(): Promise<Login> {
   const { SUPABASE_URL, SUPABASE_ANON_KEY, PMV_EMAIL, PMV_PASSWORD } = process.env
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !PMV_EMAIL || !PMV_PASSWORD) throw new Error('Missing environment variables')
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !PMV_EMAIL || !PMV_PASSWORD) throw new AccountError('missing')
   const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
   const { data, error } = await client.auth.signInWithPassword({ email: PMV_EMAIL, password: PMV_PASSWORD })
-  if (error) throw error
+  if (error) throw error.status === 400 ? new AccountError('refused') : error
   return { client, userId: data.user.id, expires: data.session.expires_at! * 1000 }
 }
 async function account() {
@@ -43,12 +43,12 @@ const reply = (status: number, body?: unknown) =>
 function failed(error: unknown) {
   login = undefined
   const { name, code, status } = error as { name?: string; code?: string; status?: number }
-  console.error('calendar', name, code, status, error instanceof Error && error.message === 'Missing environment variables' ? error.message : '')
-  return reply(502)
+  const account = error instanceof AccountError
+  console.error('calendar', name, account ? error.message : `${code} ${status}`)
+  return reply(account ? 503 : 502)
 }
 
-export async function GET(request: Request) {
-  if (!opened(request)) return reply(401)
+export async function GET() {
   try {
     const { client, userId } = await account()
     const [events, notes] = await Promise.all(TABLES.map((t) => all(client, t)))
@@ -57,7 +57,6 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (!opened(request)) return reply(401)
   const body = await request.json().catch(() => null) as { id?: unknown; changes?: unknown } | null
   const changes = body?.changes
   if (typeof body?.id !== 'string' || !Array.isArray(changes) || !changes.length

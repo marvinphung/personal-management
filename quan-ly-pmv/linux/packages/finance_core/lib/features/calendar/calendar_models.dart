@@ -159,3 +159,18 @@ List<Record> notesOn(Iterable<Record> notes, DateTime day) =>
         }
         return a.date('created_at').compareTo(b.date('created_at'));
       });
+
+/// Reads a typed 24-hour time such as 19:30, 1930, 19h30 or 19 as the time since
+/// midnight; null when it is not one.
+Duration? parseTime(String text) {
+  final value = text.trim();
+  final m = RegExp(
+    r'^(\d{1,2})(?:[:.hg](\d{2})?|(\d{2}))?$',
+    caseSensitive: false,
+  ).firstMatch(value);
+  if (m == null || value.endsWith(':') || value.endsWith('.')) return null;
+  final hours = int.parse(m[1]!), minutes = int.parse(m[2] ?? m[3] ?? '0');
+  return hours < 24 && minutes < 60
+      ? Duration(hours: hours, minutes: minutes)
+      : null;
+}

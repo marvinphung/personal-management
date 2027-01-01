@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import middleware from '../../middleware'
+import { handle } from './app'
 
+const middleware = (r: Request) => handle(r, () => new Response('file'))
 const get = (cookie?: string, path = '/') => middleware(new Request(`https://cal.test${path}`, { headers: cookie ? { cookie } : {} }))
 const post = (password: string) => middleware(new Request('https://cal.test/', { method: 'POST', body: new URLSearchParams({ password }) }))
-const passes = (r: Response) => r.headers.get('x-middleware-next') === '1'
+const passes = (r: Response) => r.status === 200
 beforeEach(() => vi.stubEnv('CALENDAR_PASSWORD', 'Gia@2026'))
 afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers() })
 

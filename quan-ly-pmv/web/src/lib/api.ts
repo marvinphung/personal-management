@@ -4,10 +4,12 @@ export class Locked extends Error {
   constructor() { super('Web đã khóa lại.') }
 }
 
+const OFFLINE = 'Không tải được lịch mới nhất. Kiểm tra mạng.'
 export async function load(): Promise<{ user_id: string; events: CalendarEvent[]; notes: Note[] }> {
-  const response = await fetch('/api/calendar')
+  const response = await fetch('/api/calendar').catch(() => { throw new Error(OFFLINE) })
   if (response.status === 401) throw new Locked()
-  if (!response.ok) throw new Error('load')
+  if (response.status === 503) throw new Error('Máy chủ chưa có tài khoản PMV hoặc tài khoản bị từ chối, nên chưa xem và sửa được lịch.')
+  if (!response.ok) throw new Error(OFFLINE)
   return response.json()
 }
 

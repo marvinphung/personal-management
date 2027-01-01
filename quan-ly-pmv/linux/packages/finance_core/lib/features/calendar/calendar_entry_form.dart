@@ -72,6 +72,7 @@ class _CalendarEntryFormState extends ConsumerState<CalendarEntryForm> {
       content = TextEditingController();
   late bool asNote = widget.asNote;
   bool allDay = false, pinned = false, showNote = false, busy = false;
+  bool startWrong = false, endWrong = false, typingTime = false;
   late DateTime start, end, noteDay;
   String color = 'teal', frequency = 'none';
   int interval = 1;
@@ -134,6 +135,8 @@ class _CalendarEntryFormState extends ConsumerState<CalendarEntryForm> {
     content.text,
     allDay,
     pinned,
+    startWrong,
+    endWrong,
     start,
     end,
     noteDay,
@@ -175,6 +178,9 @@ class _CalendarEntryFormState extends ConsumerState<CalendarEntryForm> {
   }
 
   String? _timeProblem() {
+    if (!allDay && (startWrong || endWrong)) {
+      return 'Giờ phải từ 00:00 đến 23:59, ví dụ 19:30.';
+    }
     final invalid = allDay
         ? wallDay(end).isBefore(wallDay(start))
         : end.isBefore(start);
@@ -356,20 +362,6 @@ class _CalendarEntryFormState extends ConsumerState<CalendarEntryForm> {
     return d == null ? null : wallDay(d);
   }
 
-  Future<DateTime?> _pickTime(DateTime current) async {
-    final t = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(hour: current.hour, minute: current.minute),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-        child: child!,
-      ),
-    );
-    return t == null
-        ? null
-        : wallDay(current).add(Duration(hours: t.hour, minutes: t.minute));
-  }
-
   void _moveStart(DateTime value) => setState(() {
     final length = end.difference(start), old = start.weekday;
     start = value;
@@ -542,7 +534,8 @@ class _CalendarEntryFormState extends ConsumerState<CalendarEntryForm> {
   ];
 
   List<Widget> _eventFields(AppThemeColors colors) {
-    final problem = _timeProblem();
+    // A half-typed time is not a mistake yet.
+    final problem = typingTime ? null : _timeProblem();
     return [
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
@@ -550,6 +543,7 @@ class _CalendarEntryFormState extends ConsumerState<CalendarEntryForm> {
         value: allDay,
         onChanged: (v) => setState(() {
           allDay = v;
+          startWrong = endWrong = typingTime = false;
           // Returning from all-day gives a usable one-hour slot.
           if (!v && start.hour == 0 && start.minute == 0) {
             start = wallDay(start).add(const Duration(hours: 9));
@@ -561,13 +555,19 @@ class _CalendarEntryFormState extends ConsumerState<CalendarEntryForm> {
         'Bắt đầu',
         start,
         (d) => _moveStart(d.add(start.difference(wallDay(start)))),
-        _moveStart,
+        (t) {
+          if (t != null) _moveStart(t);
+          setState(() => startWrong = t == null);
+        },
       ),
       _when(
         'Kết thúc',
         end,
         (d) => setState(() => end = d.add(end.difference(wallDay(end)))),
-        (t) => setState(() => end = t),
+        (t) => setState(() {
+          endWrong = t == null;
+          if (t != null) end = t;
+        }),
       ),
       if (problem != null)
         Text(problem, style: TextStyle(color: colors.expense, fontSize: 12)),
@@ -698,7 +698,7 @@ class _CalendarEntryFormState extends ConsumerState<CalendarEntryForm> {
     String label,
     DateTime value,
     ValueChanged<DateTime> onDay,
-    ValueChanged<DateTime> onTime,
+    ValueChanged<DateTime?> onTime,
   ) => Row(
     children: [
       SizedBox(width: 76, child: Text(label)),
@@ -714,13 +714,101 @@ class _CalendarEntryFormState extends ConsumerState<CalendarEntryForm> {
         ),
       ),
       if (!allDay)
-        TextButton(
-          onPressed: () async {
-            final t = await _pickTime(value);
-            if (t != null && mounted) onTime(t);
+        _TimeField(
+          key: ValueKey(label),
+          label: 'Giờ ${label.toLowerCase()}',
+          value: value,
+          onChanged: onTime,
+          onTyping: (v) {
+            if (mounted) setState(() => typingTime = v);
           },
-          child: Text(formatTime(value)),
         ),
     ],
+  );
+}
+
+/// A typed 24-hour time.
+class _TimeField extends StatefulWidget {
+  final String label;
+  final DateTime value;
+
+  /// Receives null while the text is not a time.
+  final ValueChanged<DateTime?> onChanged;
+  final ValueChanged<bool> onTyping;
+  const _TimeField({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    required this.onTyping,
+  });
+  @override
+  State<_TimeField> createState() => _TimeFieldState();
+}
+
+class _TimeFieldState extends State<_TimeField> {
+  late final text = TextEditingController(text: formatTime(widget.value));
+  final focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    focus.addListener(() {
+      if (focus.hasFocus) {
+        text.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: text.text.length,
+        );
+      } else {
+        _showValue();
+      }
+      widget.onTyping(focus.hasFocus);
+    });
+  }
+
+  @override
+  void didUpdateWidget(_TimeField old) {
+    super.didUpdateWidget(old);
+    if (!focus.hasFocus) _showValue();
+  }
+
+  /// Wrong text stays visible so it can be corrected.
+  void _showValue() {
+    final shown = formatTime(widget.value);
+    if (parseTime(text.text) != null && text.text != shown) text.text = shown;
+  }
+
+  @override
+  void dispose() {
+    focus.dispose();
+    text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: widget.label,
+    child: SizedBox(
+      width: MediaQuery.textScalerOf(context).scale(48) + 24,
+      child: TextField(
+        controller: text,
+        focusNode: focus,
+        textAlign: TextAlign.center,
+        keyboardType: TextInputType.datetime,
+        textInputAction: TextInputAction.done,
+        inputFormatters: [LengthLimitingTextInputFormatter(5)],
+        decoration: const InputDecoration(
+          hintText: '19:30',
+          isDense: true,
+          contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+        ),
+        onChanged: (v) {
+          final time = parseTime(v);
+          widget.onChanged(
+            time == null ? null : wallDay(widget.value).add(time),
+          );
+        },
+      ),
+    ),
   );
 }

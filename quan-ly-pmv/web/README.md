@@ -2,23 +2,24 @@
 
 Trang chỉ có lịch, mở bằng một mật khẩu. Đặc tả: [docs](../docs/README.md).
 
-- `middleware.ts`: hỏi mật khẩu trước khi trả bất kỳ file nào, nhớ trình duyệt 30 ngày.
-- `api/calendar.ts`: đăng nhập tài khoản PMV ở máy chủ, chỉ đọc/ghi sự kiện và ghi chú.
+- `server/app.ts`: hỏi mật khẩu trước khi trả bất kỳ file nào, nhớ trình duyệt 30 ngày.
+- `server/calendar.ts`: đăng nhập tài khoản PMV ở máy chủ, chỉ đọc/ghi sự kiện và ghi chú.
 
 ```bash
 npm ci
 npm test
 npm run build
-npx vercel dev   # chạy đủ cả máy chủ; cần .env.local theo .env.example
+npm start        # cần .env.local theo .env.example, mở http://localhost:4190
 ```
 
-## Đưa lên Vercel
+## Chạy trên máy chủ riêng
 
-1. Import repository, đặt **Root Directory** là `quan-ly-pmv/web`.
-2. Thêm năm biến, đánh dấu Sensitive, không đặt tiền tố `VITE_`, không ghi vào repository:
-   - `CALENDAR_PASSWORD`: mật khẩu mở trang. Thiếu biến này trang sẽ đóng.
-   - `SUPABASE_URL`, `SUPABASE_ANON_KEY`: giống `.env` của app.
-   - `PMV_EMAIL`, `PMV_PASSWORD`: tài khoản đăng nhập app PMV.
-3. Deploy. Supabase phải có migration `015_pmv_calendar_events.sql`.
+Máy chủ cần Docker và Tailscale. Cấu hình nằm ở `~/pmv-calendar/.env` trên máy chủ (quyền 600), theo `.env.example`; không chép vào repository.
 
-Đổi `CALENDAR_PASSWORD` rồi deploy lại thì mọi máy phải nhập lại. Đổi mật khẩu tài khoản PMV thì cập nhật `PMV_PASSWORD`.
+```bash
+./deploy.sh user@host                                # build tại đây, chạy container trên máy chủ
+ssh -t user@host '~/pmv-calendar/account.sh'         # nhập hoặc đổi tài khoản PMV
+sudo tailscale serve --bg 4190                       # một lần, trên máy chủ: link HTTPS trong mạng Tailscale
+```
+
+Cổng chỉ mở ở `127.0.0.1`, nên ngoài link Tailscale chỉ vào được bằng `ssh -L 4190:127.0.0.1:4190 user@host`. Phải dùng HTTPS hoặc localhost; cookie không hoạt động qua HTTP thường. Đổi `CALENDAR_PASSWORD` rồi chạy `docker compose up -d --force-recreate` thì mọi máy phải nhập lại.

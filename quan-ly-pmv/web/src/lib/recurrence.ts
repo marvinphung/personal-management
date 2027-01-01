@@ -99,3 +99,11 @@ export function groupByDay<T extends EventTimes & { title: string }>(events: T[]
     || a.event.title.localeCompare(b.event.title, 'vi'))
   return result
 }
+
+/** Reads a typed 24-hour time such as 19:30, 1930, 19h30 or 19; null when it is not one. */
+export function parseTime(text: string): string | null {
+  const m = /^(\d{1,2})(?:[:.hg](\d{2})?|(\d{2}))?$/i.exec(text.trim())
+  if (!m || /[:.]$/.test(text.trim())) return null
+  const hour = Number(m[1]), minute = Number(m[2] ?? m[3] ?? 0)
+  return hour < 24 && minute < 60 ? `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}` : null
+}

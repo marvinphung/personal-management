@@ -211,6 +211,38 @@ void main() {
     expect(event.text('ends_at'), '2024-01-10T10:00:00');
   });
 
+  testWidgets('times are typed in 24-hour form', (tester) async {
+    final h = CalendarHarness(tester);
+    await h.open(DateTime(2024, 1, 5));
+    await tester.longPress(find.text('10'));
+    await tester.pumpAndSettle();
+    final start = find.byType(TextField).at(1),
+        end = find.byType(TextField).at(2);
+    String shown(Finder f) => tester.widget<TextField>(f).controller!.text;
+    await tester.enterText(find.byType(TextField).first, 'Xem phim');
+    await tester.enterText(start, '1930');
+    await tester.pumpAndSettle();
+    expect(shown(end), '20:30');
+    // Half-typed is not reported until the field is left or saved.
+    await tester.enterText(end, '2');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Kết thúc phải sau'), findsNothing);
+    await tester.enterText(end, '25:00');
+    await tester.pumpAndSettle();
+    await h.shot('app-time-typing');
+    await tester.tap(find.text('Lưu'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Giờ phải từ 00:00 đến 23:59'), findsWidgets);
+    expect(await h.all(Entity.calendarEvents), isEmpty);
+    await tester.enterText(end, '22h15');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lưu'));
+    await tester.pumpAndSettle();
+    final event = (await h.all(Entity.calendarEvents)).single;
+    expect(event.text('starts_at'), '2024-01-10T19:30:00');
+    expect(event.text('ends_at'), '2024-01-10T22:15:00');
+  });
+
   testWidgets('editing and deleting one weekly occurrence', (tester) async {
     final h = CalendarHarness(tester);
     await h.open(

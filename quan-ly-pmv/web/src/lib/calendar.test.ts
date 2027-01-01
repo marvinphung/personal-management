@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { createEvent, deleteOne, label, noteDay, notesOn, resetsExclusions, saveNote, updateAll, updateOne, type CalendarEvent, type EventValues, type Note } from './entries'
-import { expandEvent, formatWall, groupByDay, parseDay, type EventTimes } from './recurrence'
+import { expandEvent, formatWall, groupByDay, parseDay, type EventTimes, parseTime } from './recurrence'
 
 interface Case { name: string; event: EventTimes; from: string; to: string; expected: string[][] }
 const cases: Case[] = JSON.parse(readFileSync(new URL('../../../calendar-fixtures/recurrence.json', import.meta.url), 'utf8'))
@@ -59,4 +59,10 @@ describe('notes', () => {
     const pinned = { ...note, title: 'P', is_pinned: true, created_at: '2099-01-01' }
     expect(notesOn([note, pinned, { ...note, reminder_at: null }], '2027-01-05').map((n) => n.title)).toEqual(['P', 'A'])
   })
+})
+
+it('reads the shared typed times', () => {
+  const times = JSON.parse(readFileSync(new URL('../../../calendar-fixtures/time-input.json', import.meta.url), 'utf8'))
+  for (const [text, time] of Object.entries(times.valid)) expect(parseTime(text), text).toBe(time)
+  for (const text of times.invalid) expect(parseTime(text), text).toBeNull()
 })
